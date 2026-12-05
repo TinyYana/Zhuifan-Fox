@@ -1,0 +1,77 @@
+{
+  "manifest_version": 3,
+  "name": "動畫瘋·Plus（Firefox）",
+  "version": "1.0.0",
+  "description": "巴哈姆特動畫瘋的播放輔助：接續下一集、片頭與時間跳躍、彈幕、截圖錄影、子母畫面與本季訂閱通知。非官方，與巴哈姆特無關。",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "anigamer-plus@tinyyana.github.io",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    },
+    "gecko_android": {
+      "strict_min_version": "128.0"
+    }
+  },
+  "background": {
+    "scripts": [
+      "src/lib/browser.js",
+      "src/lib/decisions.js",
+      "src/lib/store.js",
+      "src/background.js"
+    ]
+  },
+  "action": {
+    "default_title": "動畫瘋·Plus",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "src/icons/16.png",
+      "32": "src/icons/32.png",
+      "48": "src/icons/48.png",
+      "128": "src/icons/128.png"
+    }
+  },
+  "options_ui": {
+    "page": "src/options/options.html",
+    "open_in_tab": true
+  },
+  "icons": {
+    "16": "src/icons/16.png",
+    "32": "src/icons/32.png",
+    "48": "src/icons/48.png",
+    "128": "src/icons/128.png"
+  },
+  "permissions": [
+    "storage",
+    "alarms",
+    "notifications",
+    "contextMenus",
+    "scripting",
+    "activeTab",
+    "downloads"
+  ],
+  "optional_host_permissions": [
+    "https://ani.gamer.com.tw/*",
+    "https://www.facebook.com/plugins/feedback.php*"
+  ],
+  "commands": {
+    "screenshot": {
+      "suggested_key": { "default": "Ctrl+Shift+Y" },
+      "description": "截圖"
+    },
+    "toggle-danmaku": {
+      "suggested_key": { "default": "Ctrl+Shift+U" },
+      "description": "開關彈幕"
+    },
+    "skip-op": {
+      "suggested_key": { "default": "Ctrl+Shift+O" },
+      "description": "跳過片頭曲"
+    },
+    "next-episode": {
+      "suggested_key": { "default": "Ctrl+Shift+N" },
+      "description": "接續下一集"
+    }
+  }
+}

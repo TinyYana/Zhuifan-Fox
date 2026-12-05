@@ -1,0 +1,93 @@
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { firefox } from "playwright";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png" };
+
+const server = http.createServer(function (req, res) {
+  const url = new URL(req.url, "http://127.0.0.1");
+  const file = path.normalize(path.join(root, decodeURIComponent(url.pathname)));
+  if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    res.writeHead(404);
+    res.end("missing");
+    return;
+  }
+  res.writeHead(200, { "content-type": types[path.extname(file)] || "application/octet-stream" });
+  fs.createReadStream(file).pipe(res);
+});
+
+await new Promise(function (resolve) { server.listen(0, "127.0.0.1", resolve); });
+const port = server.address().port;
+const browser = await firefox.launch({ headless: true });
+const page = await browser.newPage();
+await page.addInitScript(function () {
+  var memory = { sync: {}, local: {} };
+  function area(name) {
+    return {
+      get: function () { return Promise.resolve(Object.assign({}, memory[name])); },
+      set: function (values) { Object.assign(memory[name], values); return Promise.resolve(); },
+      remove: function (keys) { keys.forEach(function (key) { delete memory[name][key]; }); return Promise.resolve(); }
+    };
+  }
+  globalThis.browser = {
+    runtime: {
+      id: "test",
+      getURL: function (p) { return p; },
+      openOptionsPage: function () {},
+      sendMessage: function () { return Promise.resolve({ ok: true, shots: [], text: "[]" }); },
+      connect: function () { return { onDisconnect: { addListener: function () {} } }; },
+      onMessage: { addListener: function () {} }
+    },
+    storage: {
+      sync: area("sync"),
+      local: area("local"),
+      onChanged: { addListener: function () {} }
+    },
+    permissions: {
+      contains: function () { return Promise.resolve(false); },
+      request: function () { return Promise.resolve(false); }
+    },
+    tabs: { create: function () { return Promise.resolve(); } }
+  };
+});
+
+const report = { ok: true, notes: [] };
+try {
+  await page.goto("http://127.0.0.1:" + port + "/tests/fixtures/player.html?sn=1", { waitUntil: "load" });
+  await page.waitForSelector("#aniplus-root");
+  const clicked = await page.evaluate(function () { return window.__clicks; });
+  const buttons = await page.locator(".aniplus-vjs").count();
+  const title = await page.locator(".aniplus-panel h2").textContent();
+  if (clicked.adult < 1 || clicked.adult > 2) throw new Error("age gate clicks " + clicked.adult);
+  if (clicked.skip !== 1) throw new Error("skip clicks " + clicked.skip);
+  if (buttons < 4) throw new Error("control buttons " + buttons);
+  if (!title || title.indexOf("測試作品") < 0) throw new Error("title " + title);
+  await page.locator(".danmu-item").click({ button: "right" });
+  await page.waitForSelector("#aniplus-menu");
+  const menu = await page.locator("#aniplus-menu").innerText();
+  if (menu.indexOf("複製彈幕") < 0) throw new Error("menu " + menu);
+  await page.evaluate(function () {
+    var video = document.getElementById("vid");
+    Object.defineProperty(video, "duration", { configurable: true, get: function () { return 1400; } });
+    Object.defineProperty(video, "currentTime", { configurable: true, writable: true, value: 10 });
+    document.getElementById("adSkipButton").remove();
+    video.dispatchEvent(new Event("ended"));
+  });
+  await page.waitForURL(/sn=2/, { timeout: 5000 });
+  report.notes.push("age-gate, skip button, panel, danmaku menu, auto-next");
+  await page.goto("http://127.0.0.1:" + port + "/src/popup/popup.html", { waitUntil: "load" });
+  await page.waitForSelector("h1");
+  const popup = await page.locator("body").innerText();
+  if (popup.indexOf("允許動畫瘋網站") < 0) throw new Error("popup missing grant prompt: " + popup);
+  report.notes.push("popup asks for host permission");
+} catch (error) {
+  report.ok = false;
+  report.error = String(error && error.stack || error);
+}
+await browser.close();
+server.close();
+console.log(JSON.stringify(report, null, 2));
+if (!report.ok) process.exit(1);

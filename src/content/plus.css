@@ -1,0 +1,147 @@
+#aniplus-root {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2147483000;
+  font: 14px/1.45 "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  color: #f6f3ea;
+}
+
+.aniplus-launcher,
+#aniplus-root button,
+#aniplus-countdown button {
+  background: #2a2144;
+  color: #f6f3ea;
+  border: 1px solid #ff8fb3;
+  border-radius: 999px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.aniplus-panel {
+  width: min(360px, calc(100vw - 32px));
+  max-height: min(70vh, 640px);
+  overflow: auto;
+  margin-bottom: 8px;
+  padding: 12px;
+  background: rgba(22, 18, 34, 0.96);
+  border: 1px solid #ff8fb3;
+  border-radius: 16px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+
+.aniplus-panel h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.aniplus-field {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0;
+}
+
+.aniplus-field textarea,
+.aniplus-field select {
+  width: 58%;
+  background: #120f1c;
+  color: #f6f3ea;
+  border: 1px solid #6d628c;
+  border-radius: 8px;
+}
+
+.aniplus-jumps,
+#aniplus-thumbs,
+.aniplus-prints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+#aniplus-thumbs img {
+  width: 72px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+#aniplus-track canvas {
+  width: 100%;
+  height: 48px;
+  background: #0e0c14;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.aniplus-toast,
+.aniplus-reload-banner,
+#aniplus-countdown,
+#aniplus-qr,
+#aniplus-menu {
+  position: fixed;
+  z-index: 2147483001;
+  background: #241c38;
+  color: #fff;
+  border: 1px solid #ff8fb3;
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+
+.aniplus-toast { left: 16px; bottom: 16px; max-width: 320px; }
+.aniplus-reload-banner { left: 16px; top: 16px; }
+#aniplus-countdown { left: 50%; top: 16px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; }
+#aniplus-qr { right: 16px; top: 16px; width: 220px; background: #fff; color: #22182e; }
+#aniplus-qr svg { width: 100%; height: auto; }
+#aniplus-menu { display: flex; flex-direction: column; min-width: 160px; padding: 6px; }
+#aniplus-menu button { margin: 2px 0; text-align: left; border-radius: 8px; }
+
+.aniplus-vjs {
+  font-size: 12px !important;
+  margin: 0 2px;
+}
+
+.aniplus-filtered,
+.aniplus-nag-hidden { display: none !important; }
+
+html.aniplus-danmaku-off .video-js [class*="danmu"],
+html.aniplus-danmaku-off .video-js [class*="danmaku"] { visibility: hidden !important; }
+
+html.aniplus-hover-pause .video-js [class*="danmu"]:hover,
+html.aniplus-hover-pause .video-js [class*="danmaku"]:hover {
+  animation-play-state: paused !important;
+  z-index: 5;
+}
+
+html.aniplus-dark,
+html.aniplus-dark-follow.aniplus-site-dark { color-scheme: dark; }
+
+html.aniplus-dark body,
+html.aniplus-dark-follow.aniplus-site-dark body {
+  background-color: #14141c !important;
+  color: #f2f2f6 !important;
+}
+
+html.aniplus-dark header,
+html.aniplus-dark footer,
+html.aniplus-dark nav,
+html.aniplus-dark [class*="comment"],
+html.aniplus-dark-follow.aniplus-site-dark header,
+html.aniplus-dark-follow.aniplus-site-dark footer,
+html.aniplus-dark-follow.aniplus-site-dark nav,
+html.aniplus-dark-follow.aniplus-site-dark [class*="comment"] {
+  background-color: #1c1c26 !important;
+  color: #f2f2f6 !important;
+}
+
+.video-js [class*="danmu"],
+.video-js [class*="danmaku"] {
+  font-family: var(--aniplus-font, inherit);
+  font-size: var(--aniplus-size, inherit);
+  opacity: var(--aniplus-opacity, 1);
+  text-shadow: var(--aniplus-shadow, none);
+  -webkit-text-stroke: var(--aniplus-outline, 0) rgba(0, 0, 0, 0.75);
+}

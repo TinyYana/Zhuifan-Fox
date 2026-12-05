@@ -1,0 +1,27 @@
+body {
+  margin: 0;
+  background: #120f1b;
+  color: #f6f3ea;
+  font: 15px/1.5 "PingFang TC", "Noto Sans TC", sans-serif;
+}
+main { max-width: 760px; margin: 0 auto; padding: 24px; }
+h1 { font-size: 28px; margin-bottom: 4px; }
+section { border-top: 1px solid #3a3154; padding: 12px 0; }
+label, .row { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 8px 0; }
+textarea, input[type="number"], input[type="text"], select {
+  width: min(420px, 60%);
+  background: #1b1630;
+  color: #f6f3ea;
+  border: 1px solid #6d628c;
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+button {
+  background: #2a2144;
+  color: #f6f3ea;
+  border: 1px solid #ff8fb3;
+  border-radius: 999px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.note { color: #d5cbe8; }

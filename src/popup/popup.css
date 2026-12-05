@@ -1,0 +1,23 @@
+body {
+  margin: 0;
+  width: 320px;
+  background: #171322;
+  color: #f6f3ea;
+  font: 14px/1.45 "PingFang TC", "Noto Sans TC", sans-serif;
+}
+main { padding: 14px; }
+h1 { font-size: 16px; margin: 0 0 8px; }
+p { margin: 6px 0; color: #d9d0ea; }
+button, a.button {
+  display: inline-block;
+  margin: 4px 4px 0 0;
+  background: #2a2144;
+  color: #f6f3ea;
+  border: 1px solid #ff8fb3;
+  border-radius: 999px;
+  padding: 6px 10px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.bad { color: #ffb4c8; }
+label { display: flex; justify-content: space-between; gap: 8px; margin: 6px 0; }

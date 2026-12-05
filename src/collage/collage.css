@@ -1,0 +1,21 @@
+body {
+  margin: 0;
+  background: #14111c;
+  color: #f6f3ea;
+  font: 14px/1.45 "PingFang TC", "Noto Sans TC", sans-serif;
+}
+header, #tools { padding: 12px 16px; }
+h1 { margin: 0; font-size: 22px; }
+#layout { display: flex; gap: 12px; padding: 0 16px 16px; }
+#shots { width: 180px; max-height: 80vh; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+#shots img { width: 100%; cursor: pointer; border-radius: 8px; }
+canvas { background: #0c0a12; max-width: calc(100vw - 230px); height: auto; border: 1px solid #ff8fb3; }
+button {
+  margin: 0 6px 6px 0;
+  background: #2a2144;
+  color: #f6f3ea;
+  border: 1px solid #ff8fb3;
+  border-radius: 999px;
+  padding: 6px 10px;
+  cursor: pointer;
+}

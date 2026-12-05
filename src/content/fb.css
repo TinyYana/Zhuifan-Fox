@@ -1,0 +1,13 @@
+html.aniplus-fb-dark,
+html.aniplus-fb-dark body {
+  background: #181820 !important;
+  color: #f2f2f6 !important;
+  color-scheme: dark;
+}
+
+html.aniplus-fb-dark div,
+html.aniplus-fb-dark span,
+html.aniplus-fb-dark p,
+html.aniplus-fb-dark a {
+  color: #f2f2f6 !important;
+}
