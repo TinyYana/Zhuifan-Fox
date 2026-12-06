@@ -4,7 +4,7 @@
   if (typeof module === "object" && module.exports) module.exports = api;
   root.AniPlusDecisions = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
-  var SCHEMA = 1;
+  var SCHEMA = 2;
 
   function defaults() {
     return {
@@ -42,7 +42,7 @@
       recordInfo: true,
       recordFps: 12,
       recordMaxSeconds: 30,
-      darkMode: "follow",
+      darkMode: "off",
       searchSelection: true,
       seasonNotify: false,
       watchlist: [],
@@ -108,11 +108,14 @@
   function migrate(stored) {
     var base = defaults();
     var src = stored && typeof stored === "object" ? stored : {};
+    var previousSchema = Number(src.schemaVersion) || 0;
     var key;
     for (key in base) {
       if (Object.prototype.hasOwnProperty.call(src, key) && src[key] != null) base[key] = src[key];
     }
     base.schemaVersion = SCHEMA;
+    if (previousSchema < 2 && base.darkMode === "follow") base.darkMode = "off";
+    if (base.darkMode === "follow") base.darkMode = "system";
     base.enabled = Boolean(base.enabled);
     base.ageGate = Boolean(base.ageGate);
     base.nextEpisode = Boolean(base.nextEpisode);
@@ -142,7 +145,7 @@
     base.recordFps = clamp(base.recordFps, 4, 30, 12);
     base.recordMaxSeconds = clamp(base.recordMaxSeconds, 3, 90, 30);
     if (["webm", "mp4", "gif"].indexOf(base.recordFormat) < 0) base.recordFormat = "webm";
-    if (["off", "on", "follow"].indexOf(base.darkMode) < 0) base.darkMode = "follow";
+    if (["off", "on", "system"].indexOf(base.darkMode) < 0) base.darkMode = "off";
     base.keywords = asStringList(base.keywords).slice(0, 300);
     base.blockedUsers = asStringList(base.blockedUsers).slice(0, 300);
     base.blockedTexts = asStringList(base.blockedTexts).slice(0, 300);

@@ -1,0 +1,26 @@
+{
+  "checks": [
+    {
+      "id": "test",
+      "run": "npm test",
+      "paths": ["src/**", "tests/**", "package.json", "package-lock.json"]
+    },
+    {
+      "id": "lint",
+      "run": "npm run lint",
+      "paths": ["src/**", "manifest.json", "web-ext-config.cjs", "package.json"]
+    },
+    {
+      "id": "build",
+      "run": "npm run build",
+      "paths": ["src/**", "manifest.json", "web-ext-config.cjs", "package.json", "LICENSE"]
+    }
+  ],
+  "review": {
+    "minChangedLines": 40,
+    "ignore": ["**/*.md", "docs/**"],
+    "rules": [
+      "README.md"
+    ]
+  }
+}

@@ -147,26 +147,41 @@
     return /vast|doubleclick|googlevideo|imasdk/i.test(src);
   }
 
+  function systemPrefersDark() {
+    try {
+      return Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function setVar(name, value) {
+    if (value) document.documentElement.style.setProperty(name, value);
+    else document.documentElement.style.removeProperty(name);
+  }
+
   function applyAppearance() {
     var html = document.documentElement;
-    html.classList.toggle("aniplus-dark", settings.enabled && settings.darkMode === "on");
-    html.classList.toggle("aniplus-dark-follow", settings.enabled && settings.darkMode === "follow");
-    html.classList.toggle("aniplus-hover-pause", settings.enabled && settings.hoverPause);
-    html.classList.toggle("aniplus-danmaku-off", settings.enabled && !settings.danmakuEnabled);
-    var dark = false;
-    try {
-      var cls = (html.className + " " + (document.body ? document.body.className : "")).toLowerCase();
-      if (/dark|night|theme-black/.test(cls)) dark = true;
-      var bg = document.body ? getComputedStyle(document.body).backgroundColor : "";
-      var match = /rgba?\((\d+)/.exec(bg || "");
-      if (match && Number(match[1]) < 48) dark = true;
-    } catch (e) { dark = false; }
-    html.classList.toggle("aniplus-site-dark", dark);
-    html.style.setProperty("--aniplus-font", settings.danmakuFont || "inherit");
-    html.style.setProperty("--aniplus-size", settings.danmakuSize ? (settings.danmakuSize + "px") : "inherit");
-    html.style.setProperty("--aniplus-opacity", String(settings.danmakuOpacity));
-    html.style.setProperty("--aniplus-shadow", settings.danmakuShadow ? ("0 0 " + settings.danmakuShadow + "px #000") : "none");
-    html.style.setProperty("--aniplus-outline", settings.danmakuOutline ? (settings.danmakuOutline + "px") : "0");
+    var active = Boolean(settings.enabled);
+    var dark = active && (settings.darkMode === "on" || (settings.darkMode === "system" && systemPrefersDark()));
+    html.classList.toggle("aniplus-dark", dark);
+    html.classList.remove("aniplus-dark-follow");
+    html.classList.remove("aniplus-site-dark");
+    html.classList.toggle("aniplus-hover-pause", active && settings.hoverPause);
+    html.classList.toggle("aniplus-danmaku-off", active && !settings.danmakuEnabled);
+    html.classList.toggle("aniplus-custom-font", active && Boolean(settings.danmakuFont));
+    html.classList.toggle("aniplus-custom-size", active && settings.danmakuSize > 0);
+    html.classList.toggle("aniplus-custom-opacity", active && settings.danmakuOpacity < 0.999);
+    html.classList.toggle("aniplus-custom-shadow", active && settings.danmakuShadow > 0);
+    html.classList.toggle("aniplus-custom-outline", active && settings.danmakuOutline > 0);
+    setVar("--aniplus-font", active && settings.danmakuFont ? settings.danmakuFont : "");
+    setVar("--aniplus-size", active && settings.danmakuSize > 0 ? (settings.danmakuSize + "px") : "");
+    setVar("--aniplus-opacity", active && settings.danmakuOpacity < 0.999 ? String(settings.danmakuOpacity) : "");
+    setVar("--aniplus-shadow", active && settings.danmakuShadow > 0 ? ("0 0 " + settings.danmakuShadow + "px #000") : "");
+    setVar("--aniplus-outline", active && settings.danmakuOutline > 0 ? (settings.danmakuOutline + "px") : "");
+    if (alive()) {
+      browser.storage.local.set({ aniplusSiteDark: dark }).catch(function () {});
+    }
   }
 
   function danmakuNodes(video) {
@@ -948,14 +963,14 @@
     panel.appendChild(checkbox("ageGate", "自動同意分級標識（每集最多點兩次）"));
     panel.appendChild(checkbox("nextEpisode", "播畢後接續下一集"));
     panel.appendChild(checkbox("clickSkipAd", "點擊網站自己的跳過廣告按鈕"));
-    panel.appendChild(checkbox("hideAdblockNag", "隱藏擋廣告提示（不攔截廣告請求）"));
+    panel.appendChild(checkbox("hideAdblockNag", "隱藏擋廣告提示"));
     panel.appendChild(checkbox("skipOp", "跳過片頭曲"));
     panel.appendChild(checkbox("trajectory", "彈魂軌跡"));
     panel.appendChild(checkbox("hoverPause", "滑過彈幕時暫停該則"));
     panel.appendChild(checkbox("searchSelection", "反白右鍵搜尋動畫瘋"));
     panel.appendChild(checkbox("seasonNotify", "本季訂閱通知（測試版）"));
     var dark = document.createElement("select");
-    [["follow", "真・闇黑：跟隨網站"], ["on", "真・闇黑：強制開啟"], ["off", "真・闇黑：關閉"]].forEach(function (pair) {
+    [["off", "淺色"], ["on", "深色"], ["system", "跟隨系統"]].forEach(function (pair) {
       var option = document.createElement("option");
       option.value = pair[0];
       option.textContent = pair[1];
@@ -963,7 +978,7 @@
       dark.appendChild(option);
     });
     dark.addEventListener("change", function () { settings.darkMode = dark.value; applyAppearance(); saveSettings(); });
-    panel.appendChild(field("闇黑模式", dark));
+    panel.appendChild(field("外觀", dark));
     var keywords = document.createElement("textarea");
     keywords.rows = 3;
     keywords.value = (settings.keywords || []).join("\n");
@@ -1137,6 +1152,13 @@
   browser.storage.onChanged.addListener(function () {
     if (alive()) reloadSettings();
   });
+
+  try {
+    var colorScheme = window.matchMedia("(prefers-color-scheme: dark)");
+    var onScheme = function () { if (alive() && settings.darkMode === "system") applyAppearance(); };
+    if (colorScheme.addEventListener) colorScheme.addEventListener("change", onScheme);
+    else if (colorScheme.addListener) colorScheme.addListener(onScheme);
+  } catch (e) { /* 沒有 matchMedia 就維持淺色，除非使用者選深色 */ }
 
   locationTimer = setInterval(function () {
     if (!alive()) { clearInterval(locationTimer); return; }

@@ -116,32 +116,46 @@ html.aniplus-hover-pause .video-js [class*="danmaku"]:hover {
   z-index: 5;
 }
 
-html.aniplus-dark,
-html.aniplus-dark-follow.aniplus-site-dark { color-scheme: dark; }
-
-html.aniplus-dark body,
-html.aniplus-dark-follow.aniplus-site-dark body {
-  background-color: #14141c !important;
-  color: #f2f2f6 !important;
+/* 淺色不套用任何規則。深色只在 html.aniplus-dark 時整頁改底，不覆寫彈幕自己的 color。 */
+html.aniplus-dark {
+  color-scheme: dark;
 }
 
-html.aniplus-dark header,
-html.aniplus-dark footer,
-html.aniplus-dark nav,
-html.aniplus-dark [class*="comment"],
-html.aniplus-dark-follow.aniplus-site-dark header,
-html.aniplus-dark-follow.aniplus-site-dark footer,
-html.aniplus-dark-follow.aniplus-site-dark nav,
-html.aniplus-dark-follow.aniplus-site-dark [class*="comment"] {
-  background-color: #1c1c26 !important;
-  color: #f2f2f6 !important;
+html.aniplus-dark body {
+  background-color: #141722 !important;
+  color: #e7e5f0;
 }
 
-.video-js [class*="danmu"],
-.video-js [class*="danmaku"] {
-  font-family: var(--aniplus-font, inherit);
-  font-size: var(--aniplus-size, inherit);
-  opacity: var(--aniplus-opacity, 1);
-  text-shadow: var(--aniplus-shadow, none);
-  -webkit-text-stroke: var(--aniplus-outline, 0) rgba(0, 0, 0, 0.75);
+html.aniplus-dark body :not([class*="danmu"]):not([class*="danmaku"]):not(video):not(img):not(#aniplus-root):not(#aniplus-root *) {
+  background-color: #1c2030 !important;
+  border-color: #34384a;
+}
+
+html.aniplus-dark a:not([class*="danmu"]):not([class*="danmaku"]) {
+  color: #9ecbff;
+}
+
+html.aniplus-custom-font .video-js [class*="danmu"],
+html.aniplus-custom-font .video-js [class*="danmaku"] {
+  font-family: var(--aniplus-font);
+}
+
+html.aniplus-custom-size .video-js [class*="danmu"],
+html.aniplus-custom-size .video-js [class*="danmaku"] {
+  font-size: var(--aniplus-size);
+}
+
+html.aniplus-custom-opacity .video-js [class*="danmu"],
+html.aniplus-custom-opacity .video-js [class*="danmaku"] {
+  opacity: var(--aniplus-opacity);
+}
+
+html.aniplus-custom-shadow .video-js [class*="danmu"],
+html.aniplus-custom-shadow .video-js [class*="danmaku"] {
+  text-shadow: var(--aniplus-shadow);
+}
+
+html.aniplus-custom-outline .video-js [class*="danmu"],
+html.aniplus-custom-outline .video-js [class*="danmaku"] {
+  -webkit-text-stroke: var(--aniplus-outline) rgba(0, 0, 0, 0.75);
 }

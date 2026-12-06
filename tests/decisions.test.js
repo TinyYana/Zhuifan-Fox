@@ -13,11 +13,13 @@ test("defaults and migration keep sane types", function () {
     keyScreenshot: "KeyG",
     keyDanmaku: "KeyG"
   });
-  assert.equal(settings.schemaVersion, 1);
+  assert.equal(settings.schemaVersion, 2);
   assert.deepEqual(settings.keywords, ["空降", "座標"]);
   assert.equal(settings.nextCountdown, 30);
   assert.equal(settings.recordFormat, "webm");
-  assert.equal(settings.darkMode, "follow");
+  assert.equal(settings.darkMode, "off");
+  assert.equal(D.migrate({ schemaVersion: 1, darkMode: "follow" }).darkMode, "off");
+  assert.equal(D.migrate({ schemaVersion: 2, darkMode: "system" }).darkMode, "system");
   assert.equal(settings.jumpPoints.length, 1);
   assert.equal(settings.keyDanmaku, "");
   assert.equal(settings.enabled, true);

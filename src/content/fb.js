@@ -1,7 +1,7 @@
 (function () {
   var D = globalThis.AniPlusDecisions;
-  function apply(settings) {
-    var on = settings && settings.enabled && settings.darkMode !== "off";
+  function apply(settings, local) {
+    var on = settings && settings.enabled && (settings.darkMode === "on" || (settings.darkMode === "system" && local && local.aniplusSiteDark));
     document.documentElement.classList.toggle("aniplus-fb-dark", Boolean(on));
   }
   function read() {
@@ -12,7 +12,7 @@
       return browser.storage.local.get(null).catch(function () { return {}; });
     }).then(function (value) {
       local = value || {};
-      apply(D.migrate(Object.assign({}, sync, local)));
+      apply(D.migrate(Object.assign({}, sync, local)), local);
     }).catch(function () { /* 留言外掛打不開設定時維持原樣 */ });
   }
   read();

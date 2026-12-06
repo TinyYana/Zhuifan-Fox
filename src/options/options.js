@@ -143,14 +143,14 @@ async function render() {
   media.appendChild(number("recordFps", "GIF／取樣張數每秒", 4, 30));
   media.appendChild(number("recordMaxSeconds", "最長秒數", 3, 90));
   var dark = document.createElement("select");
-  [["follow", "跟隨網站"], ["on", "強制開啟"], ["off", "關閉"]].forEach(function (pair) {
+  [["off", "淺色"], ["on", "深色"], ["system", "跟隨系統"]].forEach(function (pair) {
     var option = el("option", pair[1]);
     option.value = pair[0];
     option.selected = settings.darkMode === pair[0];
     dark.appendChild(option);
   });
   dark.addEventListener("change", function () { settings.darkMode = dark.value; persist(); });
-  media.appendChild(row("真・闇黑模式", dark));
+  media.appendChild(row("外觀", dark));
   media.appendChild(check("searchSelection", "反白後可右鍵搜尋動畫瘋"));
   app.appendChild(media);
 

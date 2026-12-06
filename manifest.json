@@ -15,6 +15,21 @@
       "strict_min_version": "128.0"
     }
   },
+  "content_scripts": [
+    {
+      "matches": ["https://ani.gamer.com.tw/*"],
+      "js": [
+        "src/lib/browser.js",
+        "src/lib/decisions.js",
+        "src/lib/store.js",
+        "src/lib/qr.js",
+        "src/lib/gif.js",
+        "src/content/main.js"
+      ],
+      "css": ["src/content/plus.css"],
+      "run_at": "document_idle"
+    }
+  ],
   "background": {
     "scripts": [
       "src/lib/browser.js",
@@ -50,6 +65,7 @@
     "contextMenus",
     "scripting",
     "activeTab",
+    "tabs",
     "downloads"
   ],
   "optional_host_permissions": [
