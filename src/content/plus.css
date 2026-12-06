@@ -116,23 +116,67 @@ html.aniplus-hover-pause .video-js [class*="danmaku"]:hover {
   z-index: 5;
 }
 
-/* 淺色不套用任何規則。深色只在 html.aniplus-dark 時整頁改底，不覆寫彈幕自己的 color。 */
+/* 淺色不套任何規則。深色只改這一頁實際是白底的區塊，不改飛在畫面上的彈幕。 */
 html.aniplus-dark {
   color-scheme: dark;
 }
 
 html.aniplus-dark body {
   background-color: #141722 !important;
-  color: #e7e5f0;
+  color: #e7e5f0 !important;
 }
 
-html.aniplus-dark body :not([class*="danmu"]):not([class*="danmaku"]):not(video):not(img):not(#aniplus-root):not(#aniplus-root *) {
+html.aniplus-dark .sky,
+html.aniplus-dark nav.mainmenu,
+html.aniplus-dark nav.mainmenu ul,
+html.aniplus-dark .user-setting-toolbox,
+html.aniplus-dark .subtitle,
+html.aniplus-dark .sub_top,
+html.aniplus-dark .ani-tabs-link,
+html.aniplus-dark .anime-title,
+html.aniplus-dark section.data,
+html.aniplus-dark .BH-rbox,
+html.aniplus-dark .extend-card,
+html.aniplus-dark .filter-nav,
+html.aniplus-dark .filter-items,
+html.aniplus-dark .webview_commendlist,
+html.aniplus-dark .reply-input {
   background-color: #1c2030 !important;
-  border-color: #34384a;
+  color: #e7e5f0 !important;
 }
 
-html.aniplus-dark a:not([class*="danmu"]):not([class*="danmaku"]) {
-  color: #9ecbff;
+html.aniplus-dark nav.mainmenu a,
+html.aniplus-dark h1,
+html.aniplus-dark .anime_name,
+html.aniplus-dark .data-intro,
+html.aniplus-dark .ani-tabs-link,
+html.aniplus-dark .sub-list-li,
+html.aniplus-dark .sub_content,
+html.aniplus-dark #sub_list,
+html.aniplus-dark .danmu-scroll,
+html.aniplus-dark .name,
+html.aniplus-dark .extend-card,
+html.aniplus-dark .filter-nav,
+html.aniplus-dark .webview_commendlist,
+html.aniplus-dark section.season li a {
+  color: #e7e5f0 !important;
+}
+
+html.aniplus-dark section.season li {
+  background-color: #2a3148 !important;
+}
+
+html.aniplus-dark section.season li.playing {
+  background-color: #00b4d8 !important;
+}
+
+html.aniplus-dark section.season li.playing a {
+  color: #ffffff !important;
+}
+
+html.aniplus-dark .anime_search input {
+  background-color: #2a3148 !important;
+  color: #e7e5f0 !important;
 }
 
 html.aniplus-custom-font .video-js [class*="danmu"],

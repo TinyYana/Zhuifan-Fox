@@ -8,6 +8,7 @@
   var GIF = globalThis.AniPlusGif;
   var Store = globalThis.AniPlusStore;
   var settings = D.defaults();
+  var lastSiteDark;
   var destroyed = false;
   var navigating = false;
   var ageAttempts = {};
@@ -179,7 +180,8 @@
     setVar("--aniplus-opacity", active && settings.danmakuOpacity < 0.999 ? String(settings.danmakuOpacity) : "");
     setVar("--aniplus-shadow", active && settings.danmakuShadow > 0 ? ("0 0 " + settings.danmakuShadow + "px #000") : "");
     setVar("--aniplus-outline", active && settings.danmakuOutline > 0 ? (settings.danmakuOutline + "px") : "");
-    if (alive()) {
+    if (alive() && lastSiteDark !== dark) {
+      lastSiteDark = dark;
       browser.storage.local.set({ aniplusSiteDark: dark }).catch(function () {});
     }
   }
@@ -1149,8 +1151,11 @@
   });
   observer.observe(document.documentElement, { childList: true, subtree: true });
 
-  browser.storage.onChanged.addListener(function () {
-    if (alive()) reloadSettings();
+  browser.storage.onChanged.addListener(function (changes, area) {
+    if (!alive()) return;
+    var keys = changes ? Object.keys(changes) : [];
+    if (area === "local" && keys.length && keys.every(function (key) { return key === "aniplusSiteDark"; })) return;
+    reloadSettings();
   });
 
   try {
