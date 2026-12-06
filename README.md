@@ -130,7 +130,7 @@ npm run build
 | --- | --- |
 | 淺色、擴充功能開著 | 頁首、頁面底、彈幕列表、集數按鈕是網站原色。只多了右下角「動畫瘋·Plus」。截圖 `docs/verify/light-on-final.png` |
 | 淺色、擴充功能卸下後同一畫面 | 按鈕消失。內容區抽樣約 0.1% 像素不同，來自列表與廣告更新。截圖 `docs/verify/light-off-final.png` |
-| 深色 | 頁首、導覽、列表、集數、簡介、相關新聞、留言同一套深色。第 8 集按鈕仍是青色，列表上的紅字提示還在。截圖 `docs/verify/dark-on-top.png`、`docs/verify/dark-on-info.png` |
+| 深色 | 打開網站自己的 `data-theme=dark`。列表懸停列底是深灰、字是淺色；評分人數是淺色、分數軌道是深色。第 8 集按鈕仍是青色。截圖 `docs/verify/dark-on-top.png`、`docs/verify/dark-on-info.png` |
 | 用滑鼠從第 8 集點到第 7 集 | 標題變成［7］，上架日變成 2026/11/15，網址 `sn=52628`，擴充功能按鈕還在，播放器節點還在。截圖 `docs/verify/light-ep7.png` |
 | 畫面上飛過的彈幕顏色 | 未驗證。區域限制下沒有彈幕飛過；列表文字在淺色開／關之間沒有被改色 |
 

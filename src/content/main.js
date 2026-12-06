@@ -168,6 +168,7 @@
     html.classList.toggle("aniplus-dark", dark);
     html.classList.remove("aniplus-dark-follow");
     html.classList.remove("aniplus-site-dark");
+    html.setAttribute("data-theme", dark ? "dark" : "light");
     html.classList.toggle("aniplus-hover-pause", active && settings.hoverPause);
     html.classList.toggle("aniplus-danmaku-off", active && !settings.danmakuEnabled);
     html.classList.toggle("aniplus-custom-font", active && Boolean(settings.danmakuFont));
