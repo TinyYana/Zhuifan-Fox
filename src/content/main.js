@@ -168,7 +168,10 @@
     html.classList.toggle("aniplus-dark", dark);
     html.classList.remove("aniplus-dark-follow");
     html.classList.remove("aniplus-site-dark");
-    html.setAttribute("data-theme", dark ? "dark" : "light");
+    var siteTheme = "light";
+    try { if (localStorage.getItem("ANIME_dark_theme") === "1") siteTheme = "dark"; }
+    catch (e) { /* 讀不到網站開關就用淺色 */ }
+    html.setAttribute("data-theme", dark ? "dark" : siteTheme);
     html.classList.toggle("aniplus-hover-pause", active && settings.hoverPause);
     html.classList.toggle("aniplus-danmaku-off", active && !settings.danmakuEnabled);
     html.classList.toggle("aniplus-custom-font", active && Boolean(settings.danmakuFont));
