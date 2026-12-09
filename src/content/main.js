@@ -13,6 +13,9 @@
   var navigating = false;
   var ageClicks = new WeakMap();
   var adClicked = new WeakSet();
+  /* 內容腳本的 click() 沒有使用者手勢。分級 promise resolve 之後網站才 play()，
+     Firefox 會以 NotAllowedError 拒絕，畫面停在 0:00。 */
+  var resumePlay = false;
   var boundVideos = new WeakSet();
   var record = null;
   var countdownTimer = 0;
@@ -103,11 +106,13 @@
     if (!button) return { enabled: settings.clickSkipAd && settings.enabled, buttonVisible: false };
     var text = button.innerText || button.textContent || "";
     var disabled = Boolean(button.disabled) || button.getAttribute("aria-disabled") === "true" || /disabled/.test(String(button.className || ""));
+    /* 倒數結束前網站會加上 enable，點下去才是跳過；更早點會開付費頁。 */
+    var ready = button.classList.contains("enable");
     return {
       enabled: settings.clickSkipAd && settings.enabled,
       buttonVisible: true,
       disabled: disabled,
-      countdownOnly: D.skipAdLooksCountdown(text),
+      countdownOnly: !ready || D.skipAdLooksCountdown(text),
       alreadyClicked: adClicked.has(button)
     };
   }
@@ -236,6 +241,8 @@
     if (wired && D.shouldClickAgeGate({ enabled: settings.ageGate, gateVisible: true, attempts: tries })) {
       ageClicks.set(age, tries + 1);
       try { age.click(); } catch (e) { /* 分級按鈕已卸下 */ }
+      resumePlay = true;
+      tryResume(findVideo());
     }
     var skip = findSkipButton();
     if (skip && D.shouldClickSkipAd(skipState(skip))) {
@@ -325,13 +332,49 @@
     }
   }
 
+  function adMedia(video) {
+    var box = video && video.closest && video.closest(".video-js");
+    if (box && box.classList.contains("vjs-ad-playing")) return true;
+    if (findSkipButton()) return true;
+    return false;
+  }
+
+  function tryResume(video) {
+    if (!resumePlay || !video) return;
+    if (!video.paused && video.currentTime > 0.25 && !adMedia(video) && video.duration > 60) {
+      resumePlay = false;
+      return;
+    }
+    var pending = video.play();
+    if (!pending || !pending.then) return;
+    pending.then(function () {
+      if (!video.paused && !video.muted && !adMedia(video) && video.duration > 60) resumePlay = false;
+    }).catch(function (err) {
+      if (!resumePlay || !err || err.name !== "NotAllowedError" || video.muted) return;
+      video.muted = true;
+      var again = video.play();
+      if (again && again.catch) again.catch(function () {});
+    });
+  }
+
   function bindVideo(video) {
     if (!video || boundVideos.has(video)) return;
     boundVideos.add(video);
     video.addEventListener("ended", onEnded);
-    video.addEventListener("loadedmetadata", function () { maybeAutostart(video); refreshPlayerChrome(); });
+    video.addEventListener("loadedmetadata", function () {
+      maybeAutostart(video);
+      refreshPlayerChrome();
+      tryResume(video);
+    });
+    video.addEventListener("durationchange", function () {
+      var holder = progressHolder();
+      if (holder) delete holder.dataset.aniplusHeat;
+      tryResume(video);
+      renderTrajectory();
+    });
     video.addEventListener("emptied", function () { refreshPlayerChrome(); });
     maybeAutostart(video);
+    tryResume(video);
   }
 
   function currentSkipSeconds() {
@@ -723,51 +766,54 @@
     return holder || document.querySelector(".vjs-progress-holder");
   }
 
+  function episodeDuration(video) {
+    if (!video || adMedia(video)) return 0;
+    var duration = video.duration;
+    if (!Number.isFinite(duration) || duration < 60) return 0;
+    return duration;
+  }
+
   async function renderTrajectory() {
     var holder = progressHolder();
-    document.querySelectorAll(".aniplus-heat, .aniplus-foot").forEach(function (el) {
-      if (!holder || !holder.contains(el)) el.remove();
-    });
-    if (!settings.enabled || !settings.trajectory || !isWatch() || !holder) return;
-    var sn = D.snFromUrl(location.href) || "";
-    if (holder.dataset.aniplusHeat === sn) return;
-    holder.dataset.aniplusHeat = sn;
     var video = findVideo();
+    var duration = episodeDuration(video);
+    var sn = D.snFromUrl(location.href) || "";
+    if (!settings.enabled || !settings.trajectory || !isWatch() || !holder || !duration) return;
+    var width = holder.clientWidth;
+    if (width < 20) return;
+    var key = sn + ":" + Math.round(duration) + ":" + Math.round(width);
+    if (holder.dataset.aniplusHeat === key && holder.querySelector(".aniplus-heat")) return;
+    holder.dataset.aniplusHeat = key;
     var items = await loadDanmu(sn);
     if (destroyed || !holder.isConnected || progressHolder() !== holder) return;
-    var duration = video && Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 24 * 60;
+    if (Math.round(episodeDuration(findVideo()) || 0) !== Math.round(duration)) return;
     var times = items.map(function (item) { return item.time; }).filter(function (time) { return Number.isFinite(time); });
-    if (!times.length) {
-      holder.dataset.aniplusHeatEmpty = "1";
-      return;
-    }
-    holder.dataset.aniplusHeatEmpty = "0";
+    holder.querySelectorAll(".aniplus-heat, .aniplus-foot").forEach(function (el) { el.remove(); });
+    if (!times.length) return;
     var buckets = D.densityBuckets(times, duration, 10);
     var hot = D.highDensityMask(buckets);
-    var canvas = holder.querySelector(".aniplus-heat");
-    if (!canvas) {
-      canvas = document.createElement("canvas");
-      canvas.className = "aniplus-heat";
-      canvas.setAttribute("aria-hidden", "true");
-      holder.insertBefore(canvas, holder.firstChild);
-    }
-    canvas.width = Math.max(1, buckets.length);
+    var canvas = document.createElement("canvas");
+    canvas.className = "aniplus-heat";
+    canvas.setAttribute("aria-hidden", "true");
+    canvas.width = Math.round(width);
     canvas.height = 8;
     var ctx = canvas.getContext("2d");
     var max = 0;
     buckets.forEach(function (n) { if (n > max) max = n; });
+    var slot = canvas.width / Math.max(1, buckets.length);
     buckets.forEach(function (n, index) {
       var h = max ? Math.max(1, Math.round(n / max * 8)) : 1;
       ctx.fillStyle = hot[index] ? "rgba(255,122,162,0.9)" : "rgba(126,182,255,0.55)";
-      ctx.fillRect(index, 8 - h, 1, h);
+      ctx.fillRect(Math.round(index * slot), 8 - h, Math.max(1, Math.round(slot)), h);
     });
-    holder.querySelectorAll(".aniplus-foot").forEach(function (el) { el.remove(); });
+    holder.insertBefore(canvas, holder.firstChild);
     D.parseFootprints(items).slice(0, 24).forEach(function (print) {
+      if (print.seconds < 0 || print.seconds > duration) return;
       var tick = document.createElement("button");
       tick.type = "button";
       tick.className = "aniplus-foot";
       tick.title = (print.airborne ? "空降 " : "") + D.formatTime(print.seconds);
-      tick.style.left = Math.min(100, Math.max(0, print.seconds / duration * 100)) + "%";
+      tick.style.left = (print.seconds / duration * 100) + "%";
       tick.addEventListener("click", function (event) {
         event.preventDefault();
         event.stopPropagation();
@@ -997,13 +1043,14 @@
       ["jump", "時間跳躍", function (el) { openJumpMenu(el); }],
       ["qr", "QR Code", openQr]
     ];
+    var fs = host.querySelector(".vjs-fullscreen-control");
     var reversed = false;
     try { reversed = getComputedStyle(host).flexDirection.indexOf("reverse") >= 0; } catch (e) { reversed = false; }
-    var ordered = reversed ? specs.slice().reverse() : specs;
-    var anchor = reversed ? null : host.querySelector(".vjs-fullscreen-control");
-    ordered.forEach(function (spec) {
+    /* row-reverse 時全螢幕是第一個子節點、視覺上在最右。插在它下一個之前，按鈕就緊貼在全螢幕左邊。 */
+    var ref = fs ? (reversed ? fs.nextSibling : fs) : null;
+    specs.forEach(function (spec) {
       var el = ctrlButton(spec[0], spec[1], spec[2]);
-      if (anchor) host.insertBefore(el, anchor);
+      if (fs) host.insertBefore(el, ref);
       else host.appendChild(el);
     });
   }
