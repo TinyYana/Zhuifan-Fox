@@ -57,14 +57,19 @@ await page.addInitScript(function () {
 const report = { ok: true, notes: [] };
 try {
   await page.goto("http://127.0.0.1:" + port + "/tests/fixtures/player.html?sn=1", { waitUntil: "load" });
-  await page.waitForSelector("#aniplus-root");
+  await page.waitForSelector("[data-aniplus='shot']");
   const clicked = await page.evaluate(function () { return window.__clicks; });
-  const buttons = await page.locator(".aniplus-vjs").count();
-  const title = await page.locator(".aniplus-panel h2").textContent();
+  const buttons = await page.locator(".aniplus-ctl").count();
+  const panel = await page.locator(".aniplus-panel, .aniplus-launcher, #aniplus-root").count();
   if (clicked.adult < 1 || clicked.adult > 2) throw new Error("age gate clicks " + clicked.adult);
+  if (clicked.disagree) throw new Error("disagree clicks " + clicked.disagree);
   if (clicked.skip !== 1) throw new Error("skip clicks " + clicked.skip);
   if (buttons < 4) throw new Error("control buttons " + buttons);
-  if (!title || title.indexOf("測試作品") < 0) throw new Error("title " + title);
+  if (panel) throw new Error("floating panel still present");
+  const titles = await page.locator(".aniplus-ctl").evaluateAll(function (nodes) {
+    return nodes.map(function (node) { return node.getAttribute("title"); });
+  });
+  if (titles.indexOf("截圖") < 0 || titles.indexOf("跳過片頭") < 0) throw new Error("titles " + titles.join(","));
   await page.locator(".danmu-item").click({ button: "right" });
   await page.waitForSelector("#aniplus-menu");
   const menu = await page.locator("#aniplus-menu").innerText();
@@ -77,7 +82,7 @@ try {
     video.dispatchEvent(new Event("ended"));
   });
   await page.waitForURL(/sn=2/, { timeout: 5000 });
-  report.notes.push("age-gate, skip button, panel, danmaku menu, auto-next");
+  report.notes.push("age-gate click, skip button, control-bar buttons, danmaku menu, auto-next");
   await page.goto("http://127.0.0.1:" + port + "/src/popup/popup.html", { waitUntil: "load" });
   await page.waitForSelector("h1");
   const popup = await page.locator("body").innerText();

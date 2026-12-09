@@ -14,9 +14,15 @@ function row(label, control) {
   return wrap;
 }
 
+function applyTheme(settings) {
+  var dark = settings.darkMode === "on" || (settings.darkMode === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.setAttribute("data-aniplus-theme", dark ? "dark" : "light");
+}
+
 async function render() {
   var loaded = await Store.load();
   var settings = loaded.settings;
+  applyTheme(settings);
   var app = document.getElementById("app");
   app.textContent = "";
   app.appendChild(el("h1", "動畫瘋·Plus"));
@@ -149,7 +155,11 @@ async function render() {
     option.selected = settings.darkMode === pair[0];
     dark.appendChild(option);
   });
-  dark.addEventListener("change", function () { settings.darkMode = dark.value; persist(); });
+  dark.addEventListener("change", function () {
+    settings.darkMode = dark.value;
+    applyTheme(settings);
+    persist();
+  });
   media.appendChild(row("外觀", dark));
   media.appendChild(check("searchSelection", "反白後可右鍵搜尋動畫瘋"));
   app.appendChild(media);
@@ -157,7 +167,7 @@ async function render() {
   var season = el("section");
   season.appendChild(el("h2", "本季訂閱通知（測試版）"));
   season.appendChild(check("seasonNotify", "每 30 分鐘檢查一次"));
-  season.appendChild(el("p", "在播放頁面板按「加入本季訂閱」。第一次只建立基準，之後集數編號變了才通知。讀不到週期表時不會亂跳通知。"));
+  season.appendChild(el("p", "在工具列彈出視窗按「訂閱目前這部」，或在下面一行寫一部。第一次只建立基準，之後集數編號變了才通知。讀不到週期表時不會亂跳通知。"));
   var watch = document.createElement("textarea");
   watch.rows = 6;
   watch.value = (settings.watchlist || []).map(function (item) { return item.title; }).join("\n");

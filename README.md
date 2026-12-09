@@ -55,7 +55,7 @@ npm run build
 
 | 原版 | Firefox 版 | 說明 |
 | --- | --- | --- |
-| 自動同意分級標識 | 有 | 每一集最多點兩次。分級框消失才記成成功，避免非付費使用者因重複點擊而看到黑畫面或廣告重播。 |
+| 自動同意分級標識 | 有 | 播放器對 `#adult` 指定 `onclick`（`agreeAgeGate()` 也是呼叫 `click()`）。內容腳本對這顆按鈕呼叫 `click()`，同一顆最多兩次，不點 `#not-adult`。換集若播放器新建按鈕，會再點一次。 |
 | 播畢後接續下一集 | 有 | 可設 0–30 秒倒數，倒數中可取消。關掉就完全不導頁。廣告、找不到下一集、短於 15 秒的片子都不會跳。 |
 | 點擊「跳過廣告」 | 有 | 只點網站自己畫出來、且不是倒數中的按鈕。不改網路請求，也不拆廣告。 |
 | 阻擋擋廣告提示 | 部分 | 只藏頁面上文字像擋廣告警告的小區塊。**沒有** `declarativeNetRequest` 規則；原版規則不在公開套件裡，所以不猜測、不擋廣告網址。 |
@@ -83,7 +83,7 @@ npm run build
 | 設定遷移與預設值 | 有 | `schemaVersion`。壞掉的型別會拉回預設。JSON 可匯出再匯入。Chrome 的 `storage` 讀不到，這是另一個瀏覽器。 |
 | 同步配額 | 有 | 關鍵字、訂閱、時間跳躍、屏蔽名單放 `storage.local`。小開關放 `storage.sync`。同步失敗（常見於無痕）整包改存本地並在設定頁說明。 |
 | `storage.session` | 有 | 本季檢查的狀態優先寫 session；無痕或不支援時改寫 local 鏡像。分級是否已同意則放頁面的 `sessionStorage`，擴充功能重載後也不會再狂點。 |
-| 多個分頁、全螢幕、換集不重整 | 有 | 每個分頁各自跑。全螢幕時面板會掛到全螢幕元素上。網址變了、`<video>` 被換掉、從往返快取回來，都會再綁一次。 |
+| 多個分頁、全螢幕、換集不重整 | 有 | 每個分頁各自跑。播放功能在網站的 video.js 控制列，彈幕設定在網站的進階設定，熱度在進度條上。網址變了、`<video>` 被換掉、從往返快取回來，都會再綁一次，不會重複加按鈕。 |
 | 登入、VIP、年齡、廣告 | 有防守 | 找不到影片、不能跳轉、未登入、彈幕 API 失敗都只提示。不繞過登入、不升畫質、不拿串流位址。 |
 
 ### Chrome API 怎麼對
@@ -117,7 +117,7 @@ npm run build
 | --- | --- |
 | `web-ext lint` | **0 errors、0 notices、0 warnings** |
 | `node --test tests/*.test.js` | **14 項通過**（遷移、分級最多兩次、關掉就不會接續下一集、廣告中不跳片頭、關鍵字含「空降」、快捷鍵衝突、彈幕密度、訂閱第一次不通知、同步配額、QR 可被 jsQR 解回網址、GIF 檔頭） |
-| Playwright Firefox（159）開模擬播放頁，載入真正的 `main.js` | 通過：分級被點、跳過廣告按鈕只點一次、面板與控制列、彈幕右鍵選單、播完導向 `sn=2`、彈出視窗出現「允許動畫瘋網站」 |
+| Playwright Firefox（159）開模擬播放頁，載入真正的 `main.js` | 通過：分級鈕的 `onclick` 被 `click()` 點到、不點不同意、跳過廣告只點一次、控制列按鈕、沒有浮動面板、彈幕右鍵選單、播完導向 `sn=2`、彈出視窗出現「允許動畫瘋網站」 |
 | Pillow 讀自製 GIF | 2 幀、16×16，格式 GIF |
 | 官方 Firefox **161.0.1** `install_addon` | 成功，ID `anigamer-plus@tinyyana.github.io`。WebDriver 不允許再開 `moz-extension://` 或 `about:addons`，所以彈出視窗改在 Playwright 裡開擴充頁檔案驗證 |
 | 模擬播放頁 `tests/firefox-harness.mjs` | 只測腳本邏輯，不算真實網站行為 |
@@ -128,11 +128,13 @@ npm run build
 
 | 真實頁面 | 結果 |
 | --- | --- |
-| 淺色、擴充功能開著 | 頁首、頁面底、彈幕列表、集數按鈕是網站原色。只多了右下角「動畫瘋·Plus」。網站自己的闇黑開關若是打開，淺色會跟著它。截圖 `docs/verify/light-on-final.png` |
-| 淺色、擴充功能卸下後同一畫面 | 按鈕消失。內容區抽樣約 0.1% 像素不同，來自列表與廣告更新。截圖 `docs/verify/light-off-final.png` |
+| 淺色、擴充功能開著 | 頁首、頁面底、彈幕列表、集數按鈕是網站原色。當時只多了右下角「動畫瘋·Plus」。截圖 `docs/verify/light-on-final.png` |
+| 淺色、擴充功能卸下後同一畫面 | 按鈕消失。截圖 `docs/verify/light-off-final.png` |
 | 深色 | 打開網站自己的 `data-theme=dark`。列表懸停列底是深灰、字是淺色；評分人數是淺色、分數軌道是深色。第 8 集按鈕仍是青色。截圖 `docs/verify/dark-on-top.png`、`docs/verify/dark-on-info.png` |
 | 用滑鼠從第 8 集點到第 7 集 | 標題變成［7］，上架日變成 2026/11/15，網址 `sn=52628`，擴充功能按鈕還在，播放器節點還在。截圖 `docs/verify/light-ep7.png` |
 | 畫面上飛過的彈幕顏色 | 未驗證。區域限制下沒有彈幕飛過；列表文字在淺色開／關之間沒有被改色 |
+
+2026-12-09，有畫面的 Firefox 159 再開 `animeVideo.php?sn=52629`。Cloudflare 停在「請完成下列動作以繼續瀏覽」，勾選驗證後又回到同一頁，沒有進到播放器。控制列與年齡分級框都沒看到，這兩項未驗證。播放器腳本 `anime_player.js`（2026-11-25）裡 `#adult` 的 `onclick`，以及 `agreeAgeGate()` 呼叫的 `click()`，已對過。同一支 Firefox 載入這份擴充功能後，工具列彈出頁與設定頁是淺色，截圖 `docs/verify/popup-light.png`、`docs/verify/options-light.png`。
 
 ## 開發
 
@@ -144,4 +146,4 @@ node tests/firefox-harness.mjs
 FIREFOX_BIN=/path/to/firefox python3 tests/firefox_extension.py
 ```
 
-`tests/` 與 `node_modules/` 不會被打進 xpi。
+`tests/`、`docs/` 與 `node_modules/` 不會被打進 xpi。建置檔放在 `dist/`，不提交。

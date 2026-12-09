@@ -14,11 +14,17 @@ async function granted(origins) {
   catch (e) { return false; }
 }
 
+function applyTheme(settings) {
+  var dark = settings.darkMode === "on" || (settings.darkMode === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.setAttribute("data-aniplus-theme", dark ? "dark" : "light");
+}
+
 async function render() {
   var app = document.getElementById("app");
   app.textContent = "";
   var loaded = await Store.load();
   var settings = loaded.settings;
+  applyTheme(settings);
   var ani = await granted(HOSTS);
   var facebook = await granted(FB);
   app.appendChild(el("h1", "動畫瘋·Plus"));
@@ -57,6 +63,23 @@ async function render() {
   });
   app.appendChild(fb);
 
+  var theme = document.createElement("select");
+  [["off", "淺色"], ["on", "深色"], ["system", "跟隨系統"]].forEach(function (pair) {
+    var option = el("option", pair[1]);
+    option.value = pair[0];
+    option.selected = settings.darkMode === pair[0];
+    theme.appendChild(option);
+  });
+  theme.addEventListener("change", async function () {
+    settings.darkMode = theme.value;
+    applyTheme(settings);
+    await Store.save(settings);
+  });
+  var themeLabel = document.createElement("label");
+  themeLabel.appendChild(document.createTextNode("外觀"));
+  themeLabel.appendChild(theme);
+  app.appendChild(themeLabel);
+
   ["enabled", "nextEpisode", "ageGate", "skipOp", "seasonNotify", "searchSelection"].forEach(function (key) {
     var labels = {
       enabled: "啟用",
@@ -79,6 +102,20 @@ async function render() {
     app.appendChild(label);
   });
 
+  var sub = el("button", "訂閱目前這部");
+  sub.addEventListener("click", async function () {
+    var tabs = await browser.tabs.query({ active: true, currentWindow: true });
+    var note = "請先打開動畫瘋的播放頁。";
+    try {
+      if (tabs[0]) {
+        await browser.tabs.sendMessage(tabs[0].id, { type: "subscribe-current" });
+        note = "已請播放頁加入訂閱。";
+      }
+    } catch (e) { note = "這個分頁沒有接到擴充功能。請允許 ani.gamer.com.tw 後重新整理播放頁。"; }
+    app.appendChild(el("p", note));
+  });
+  app.appendChild(sub);
+
   var check = el("button", "立刻檢查訂閱");
   check.addEventListener("click", async function () {
     var result = await browser.runtime.sendMessage({ type: "season-check" });
@@ -86,7 +123,34 @@ async function render() {
   });
   app.appendChild(check);
 
-  var options = el("button", "完整設定");
+  var exportBtn = el("button", "匯出設定");
+  exportBtn.addEventListener("click", function () {
+    var blob = new Blob([JSON.stringify(D.migrate(settings), null, 2)], { type: "application/json" });
+    var link = el("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "aniplus-settings.json";
+    link.click();
+  });
+  app.appendChild(exportBtn);
+  var file = document.createElement("input");
+  file.type = "file";
+  file.accept = "application/json";
+  file.addEventListener("change", function () {
+    var reader = new FileReader();
+    reader.onload = async function () {
+      try {
+        settings = D.migrate(JSON.parse(String(reader.result || "{}")));
+        await Store.save(settings);
+        render();
+      } catch (e) {
+        app.appendChild(el("p", "這份 JSON 讀不起來"));
+      }
+    };
+    if (file.files && file.files[0]) reader.readAsText(file.files[0]);
+  });
+  app.appendChild(file);
+
+  var options = el("button", "快捷鍵與完整設定");
   options.addEventListener("click", function () { browser.runtime.openOptionsPage(); });
   app.appendChild(options);
   var collage = el("button", "圖像融合");

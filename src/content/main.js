@@ -11,7 +11,7 @@
   var lastSiteDark;
   var destroyed = false;
   var navigating = false;
-  var ageAttempts = {};
+  var ageClicks = new WeakMap();
   var adClicked = new WeakSet();
   var boundVideos = new WeakSet();
   var record = null;
@@ -37,7 +37,7 @@
   }
 
   function toast(text) {
-    if (!root) return;
+    if (!ensureHost()) return;
     var el = root.querySelector(".aniplus-toast");
     if (!el) {
       el = document.createElement("div");
@@ -82,15 +82,17 @@
     return best;
   }
 
+  function playerBox() {
+    var video = findVideo();
+    var box = video && video.closest && video.closest(".video-js");
+    return box || document.querySelector(".video-js") || document.querySelector(".videoframe");
+  }
+
   function findAge() {
-    var adult = document.querySelector("#adult");
-    if (adult) return adult;
-    var nodes = document.querySelectorAll("button, a, input, label");
-    for (var i = 0; i < nodes.length; i++) {
-      var text = (nodes[i].innerText || nodes[i].value || nodes[i].textContent || "").replace(/\s+/g, "");
-      if (/年滿18|已滿18|我已年滿|我同意/.test(text)) return nodes[i];
-    }
-    return null;
+    /* anime_player.js 插入 <button id="adult" class="choose-btn-agree"> 後才指定 onclick。 */
+    var adult = document.querySelector("button#adult");
+    if (!adult || adult.id === "not-adult" || adult.classList.contains("choose-btn-disagree")) return null;
+    return adult;
   }
 
   function findSkipButton() {
@@ -225,24 +227,20 @@
 
   function tickGuards() {
     if (!alive() || !settings.enabled || !isWatch()) return;
-    var sn = D.snFromUrl(location.href) || "page";
     var age = findAge();
-    var storedOk = false;
-    try { storedOk = sessionStorage.getItem("aniplus-gate:" + sn) === "ok"; } catch (e) { storedOk = false; }
-    if (!age && ageAttempts[sn]) {
-      try { sessionStorage.setItem("aniplus-gate:" + sn, "ok"); } catch (e) { /* 無痕可能封鎖 */ }
-    }
-    if (age && !storedOk && D.shouldClickAgeGate({ enabled: settings.ageGate, gateVisible: true, attempts: ageAttempts[sn] || 0 })) {
-      ageAttempts[sn] = (ageAttempts[sn] || 0) + 1;
-      try {
-        if (String(age.type).toLowerCase() === "checkbox") age.checked = true;
-        age.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-      } catch (e) { /* 網站改版時不要炸掉 */ }
+    /* 同一顆按鈕最多兩次。換集時播放器會新建 #adult，WeakMap 重新計。
+       不要在按鈕暫時不在 DOM 時寫 sessionStorage，否則框再出現就不會點。 */
+    /* 網站是在按鈕進 DOM 之後才寫 onclick。還沒寫上就點，兩次額度會先用完。 */
+    var wired = age && typeof age.onclick === "function";
+    var tries = wired ? (ageClicks.get(age) || 0) : 0;
+    if (wired && D.shouldClickAgeGate({ enabled: settings.ageGate, gateVisible: true, attempts: tries })) {
+      ageClicks.set(age, tries + 1);
+      try { age.click(); } catch (e) { /* 分級按鈕已卸下 */ }
     }
     var skip = findSkipButton();
     if (skip && D.shouldClickSkipAd(skipState(skip))) {
       adClicked.add(skip);
-      try { skip.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); }
+      try { skip.click(); }
       catch (e) { /* 按鈕可能已卸下 */ }
     }
     applyDanmakuFilter();
@@ -279,7 +277,7 @@
     });
     box.appendChild(label);
     box.appendChild(cancel);
-    (document.querySelector(".video-js") || document.body).appendChild(box);
+    (playerBox() || document.body).appendChild(box);
     function paint() { label.textContent = left + " 秒後接續下一集"; }
     paint();
     countdownTimer = setInterval(function () {
@@ -488,7 +486,7 @@
     current.closed = true;
     if (current.timer) clearInterval(current.timer);
     if (current.recorder && current.recorder.state !== "inactive") current.recorder.stop();
-    if (current.button) current.button.textContent = "錄影";
+    if (current.button) current.button.classList.remove("is-on");
     if (!silent && current.mode === "gif") finishGif(current);
   }
 
@@ -696,7 +694,7 @@
     wrap.appendChild(title);
     wrap.appendChild(holder);
     wrap.appendChild(close);
-    root.appendChild(wrap);
+    (ensureHost() || document.body).appendChild(wrap);
   }
 
   async function loadDanmu(sn) {
@@ -719,52 +717,64 @@
     }
   }
 
+  function progressHolder() {
+    var box = playerBox();
+    var holder = box && box.querySelector(".vjs-progress-holder");
+    return holder || document.querySelector(".vjs-progress-holder");
+  }
+
   async function renderTrajectory() {
-    var mount = document.getElementById("aniplus-track");
-    if (!mount) return;
-    mount.textContent = "";
-    if (!settings.enabled || !settings.trajectory || !isWatch()) return;
+    var holder = progressHolder();
+    document.querySelectorAll(".aniplus-heat, .aniplus-foot").forEach(function (el) {
+      if (!holder || !holder.contains(el)) el.remove();
+    });
+    if (!settings.enabled || !settings.trajectory || !isWatch() || !holder) return;
+    var sn = D.snFromUrl(location.href) || "";
+    if (holder.dataset.aniplusHeat === sn) return;
+    holder.dataset.aniplusHeat = sn;
     var video = findVideo();
-    var items = await loadDanmu(D.snFromUrl(location.href));
-    if (destroyed || !mount.isConnected) return;
+    var items = await loadDanmu(sn);
+    if (destroyed || !holder.isConnected || progressHolder() !== holder) return;
     var duration = video && Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 24 * 60;
     var times = items.map(function (item) { return item.time; }).filter(function (time) { return Number.isFinite(time); });
+    if (!times.length) {
+      holder.dataset.aniplusHeatEmpty = "1";
+      return;
+    }
+    holder.dataset.aniplusHeatEmpty = "0";
     var buckets = D.densityBuckets(times, duration, 10);
     var hot = D.highDensityMask(buckets);
-    var canvas = document.createElement("canvas");
-    canvas.width = Math.max(300, buckets.length);
-    canvas.height = 48;
-    canvas.title = "彈魂軌跡";
+    var canvas = holder.querySelector(".aniplus-heat");
+    if (!canvas) {
+      canvas = document.createElement("canvas");
+      canvas.className = "aniplus-heat";
+      canvas.setAttribute("aria-hidden", "true");
+      holder.insertBefore(canvas, holder.firstChild);
+    }
+    canvas.width = Math.max(1, buckets.length);
+    canvas.height = 8;
     var ctx = canvas.getContext("2d");
     var max = 0;
     buckets.forEach(function (n) { if (n > max) max = n; });
     buckets.forEach(function (n, index) {
-      var h = max ? Math.max(2, Math.round(n / max * 40)) : 2;
-      ctx.fillStyle = hot[index] ? "#ff7aa2" : "#7eb6ff";
-      ctx.fillRect(index, 44 - h, 1, h);
+      var h = max ? Math.max(1, Math.round(n / max * 8)) : 1;
+      ctx.fillStyle = hot[index] ? "rgba(255,122,162,0.9)" : "rgba(126,182,255,0.55)";
+      ctx.fillRect(index, 8 - h, 1, h);
     });
-    canvas.addEventListener("click", function (event) {
-      var ratio = event.offsetX / canvas.clientWidth;
-      seekTo(ratio * duration);
-    });
-    var caption = document.createElement("p");
-    caption.textContent = items.length ? ("彈魂軌跡　" + items.length + " 則，粉紅是高強度區") : "還沒讀到彈幕。未登入、權限未允許，或這集沒有彈幕時會是空的。";
-    mount.appendChild(caption);
-    mount.appendChild(canvas);
-    var prints = D.parseFootprints(items).slice(0, 24);
-    if (prints.length) {
-      var list = document.createElement("div");
-      list.className = "aniplus-prints";
-      prints.forEach(function (print) {
-        var chip = document.createElement("button");
-        chip.type = "button";
-        chip.textContent = (print.airborne ? "空降 " : "") + D.formatTime(print.seconds);
-        chip.title = print.text;
-        chip.addEventListener("click", function () { seekTo(print.seconds); });
-        list.appendChild(chip);
+    holder.querySelectorAll(".aniplus-foot").forEach(function (el) { el.remove(); });
+    D.parseFootprints(items).slice(0, 24).forEach(function (print) {
+      var tick = document.createElement("button");
+      tick.type = "button";
+      tick.className = "aniplus-foot";
+      tick.title = (print.airborne ? "空降 " : "") + D.formatTime(print.seconds);
+      tick.style.left = Math.min(100, Math.max(0, print.seconds / duration * 100)) + "%";
+      tick.addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        seekTo(print.seconds);
       });
-      mount.appendChild(list);
-    }
+      holder.appendChild(tick);
+    });
   }
 
   async function renderThumbs() {
@@ -886,12 +896,30 @@
     }
   }
 
-  function button(label, title, fn) {
+  function ensureHost() {
+    var parent = playerBox() || (isWatch() ? document.body : null);
+    if (!parent) return null;
+    var host = document.getElementById("aniplus-host");
+    if (!host) {
+      host = document.createElement("div");
+      host.id = "aniplus-host";
+    }
+    if (host.parentElement !== parent) parent.appendChild(host);
+    root = host;
+    return host;
+  }
+
+  function ctrlButton(id, title, fn) {
     var el = document.createElement("button");
     el.type = "button";
-    el.className = "aniplus-vjs";
-    el.textContent = label;
+    el.className = "vjs-control vjs-button vjs-show-tip aniplus-ctl";
     el.title = title;
+    el.setAttribute("aria-label", title);
+    el.dataset.aniplus = id;
+    var text = document.createElement("span");
+    text.className = "vjs-control-text";
+    text.textContent = title;
+    el.appendChild(text);
     el.addEventListener("click", function (event) {
       event.preventDefault();
       event.stopPropagation();
@@ -900,115 +928,32 @@
     return el;
   }
 
-  function refreshPlayerChrome() {
-    if (!settings.enabled || !isWatch()) return;
-    var bar = document.querySelector(".vjs-control-bar");
-    if (!bar || bar.querySelector(".aniplus-vjs")) return;
-    var anchor = bar.querySelector(".vjs-fullscreen-control") || bar.lastElementChild;
-    var buttons = [
-      button("子母", "子母畫面", openPip),
-      button("截圖", "截圖", function () { capture("shot"); }),
-      button("封面", "擷取封面圖", function () { capture("cover"); }),
-      button("錄影", "開始或停止錄影", function (el) {
-        if (record) stopRecord(false);
-        else { startRecord(); if (record) el.textContent = "停止"; }
-        if (record) record.button = el;
-      }),
-      button("片頭", "跳過片頭曲", skipOp)
-    ];
-    buttons.forEach(function (el) {
-      if (anchor) bar.insertBefore(el, anchor);
-      else bar.appendChild(el);
-    });
+  function closeMenus() {
+    document.querySelectorAll("#aniplus-menu, .aniplus-bar-menu").forEach(function (el) { el.remove(); });
   }
 
-  function field(labelText, control) {
-    var wrap = document.createElement("label");
-    wrap.className = "aniplus-field";
-    var span = document.createElement("span");
-    span.textContent = labelText;
-    wrap.appendChild(span);
-    wrap.appendChild(control);
-    return wrap;
-  }
-
-  function checkbox(key, labelText) {
-    var input = document.createElement("input");
-    input.type = "checkbox";
-    input.checked = Boolean(settings[key]);
-    input.addEventListener("change", function () {
-      settings[key] = input.checked;
-      if (key === "nextEpisode" && !input.checked) clearCountdown();
-      applyAppearance();
-      saveSettings();
-    });
-    return field(labelText, input);
-  }
-
-  function buildPanel() {
-    if (root) root.remove();
-    root = document.createElement("div");
-    root.id = "aniplus-root";
-    var toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.className = "aniplus-launcher";
-    toggle.textContent = "動畫瘋·Plus";
-    var panel = document.createElement("div");
-    panel.className = "aniplus-panel";
-    panel.hidden = true;
-    toggle.addEventListener("click", function () { panel.hidden = !panel.hidden; });
-    var head = document.createElement("h2");
-    head.textContent = isWatch() ? seriesKey() : "動畫瘋·Plus";
-    panel.appendChild(head);
-    if (!settings.enabled) {
-      var off = document.createElement("p");
-      off.textContent = "擴充功能目前關閉。打開下面的總開關才會動作。";
-      panel.appendChild(off);
+  function openJumpMenu(anchor) {
+    var old = anchor.querySelector(".aniplus-bar-menu");
+    if (old) { old.remove(); return; }
+    closeMenus();
+    var menu = document.createElement("div");
+    menu.className = "aniplus-bar-menu";
+    function item(label, fn) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        fn();
+        menu.remove();
+      });
+      menu.appendChild(button);
     }
-    panel.appendChild(checkbox("enabled", "啟用擴充功能"));
-    panel.appendChild(checkbox("ageGate", "自動同意分級標識（每集最多點兩次）"));
-    panel.appendChild(checkbox("nextEpisode", "播畢後接續下一集"));
-    panel.appendChild(checkbox("clickSkipAd", "點擊網站自己的跳過廣告按鈕"));
-    panel.appendChild(checkbox("hideAdblockNag", "隱藏擋廣告提示"));
-    panel.appendChild(checkbox("skipOp", "跳過片頭曲"));
-    panel.appendChild(checkbox("trajectory", "彈魂軌跡"));
-    panel.appendChild(checkbox("hoverPause", "滑過彈幕時暫停該則"));
-    panel.appendChild(checkbox("searchSelection", "反白右鍵搜尋動畫瘋"));
-    panel.appendChild(checkbox("seasonNotify", "本季訂閱通知（測試版）"));
-    var dark = document.createElement("select");
-    [["off", "淺色"], ["on", "深色"], ["system", "跟隨系統"]].forEach(function (pair) {
-      var option = document.createElement("option");
-      option.value = pair[0];
-      option.textContent = pair[1];
-      option.selected = settings.darkMode === pair[0];
-      dark.appendChild(option);
-    });
-    dark.addEventListener("change", function () { settings.darkMode = dark.value; applyAppearance(); saveSettings(); });
-    panel.appendChild(field("外觀", dark));
-    var keywords = document.createElement("textarea");
-    keywords.rows = 3;
-    keywords.value = (settings.keywords || []).join("\n");
-    keywords.placeholder = "一行一個關鍵字，re: 開頭表示正規表達式";
-    keywords.addEventListener("change", function () {
-      settings.keywords = keywords.value.split(/\n/).map(function (line) { return line.trim(); }).filter(Boolean);
-      saveSettings();
-      applyDanmakuFilter();
-    });
-    panel.appendChild(field("過濾關鍵字 Plus", keywords));
-    var jumps = document.createElement("div");
-    jumps.className = "aniplus-jumps";
     settings.jumpPoints.forEach(function (point) {
-      var jump = document.createElement("button");
-      jump.type = "button";
-      jump.textContent = point.label;
-      jump.addEventListener("click", function () { seekTo(point.seconds); });
-      jumps.appendChild(jump);
+      item(point.label, function () { seekTo(point.seconds); });
     });
-    panel.appendChild(jumps);
-    var remember = document.createElement("button");
-    remember.type = "button";
-    remember.textContent = "把目前時間記成這部的片頭";
-    remember.addEventListener("click", function () {
+    item("記住片頭", function () {
       var video = findVideo();
       if (!video) return;
       settings.opBySeries[seriesKey()] = Math.round(video.currentTime || 0);
@@ -1016,57 +961,191 @@
       saveSettings();
       toast("已記住片頭 " + D.formatTime(video.currentTime || 0));
     });
-    panel.appendChild(remember);
-    var row = document.createElement("div");
-    row.className = "aniplus-jumps";
-    [["QR", openQr], ["封面", function () { capture("cover"); }], ["圖像融合", function () {
-      try { browser.tabs.create({ url: browser.runtime.getURL("src/collage/collage.html") }); }
-      catch (e) { toast("打不開圖像融合"); }
-    }]].forEach(function (pair) {
-      var el = document.createElement("button");
-      el.type = "button";
-      el.textContent = pair[0];
-      el.addEventListener("click", pair[1]);
-      row.appendChild(el);
-    });
-    var subscribe = document.createElement("button");
-    subscribe.type = "button";
-    subscribe.textContent = "加入本季訂閱";
-    subscribe.addEventListener("click", function () {
-      var title = seriesKey();
-      var sn = D.snFromUrl(location.href);
-      settings.watchlist = settings.watchlist.filter(function (item) {
-        return D.normalizeTitle(item.title) !== D.normalizeTitle(title);
-      });
-      settings.watchlist.push({ title: title, lastSn: sn, href: location.href, seen: Boolean(sn) });
-      saveSettings();
-      toast("已加入訂閱：" + title);
-    });
-    row.appendChild(subscribe);
-    panel.appendChild(row);
-    var thumbs = document.createElement("div");
-    thumbs.id = "aniplus-thumbs";
-    panel.appendChild(thumbs);
-    var track = document.createElement("div");
-    track.id = "aniplus-track";
-    panel.appendChild(track);
-    var more = document.createElement("button");
-    more.type = "button";
-    more.textContent = "完整設定";
-    more.addEventListener("click", function () {
-      try { browser.runtime.openOptionsPage(); } catch (e) { toast("打不開設定頁"); }
-    });
-    panel.appendChild(more);
-    root.appendChild(toggle);
-    root.appendChild(panel);
-    document.body.appendChild(root);
-    renderThumbs();
+    anchor.appendChild(menu);
   }
 
-  function placeRoot() {
-    if (!root) return;
-    var parent = document.fullscreenElement || document.body;
-    if (root.parentElement !== parent) parent.appendChild(root);
+  function activeControlHost() {
+    var box = playerBox();
+    var bar = box && box.querySelector(".vjs-control-bar");
+    if (!bar) bar = document.querySelector(".vjs-control-bar");
+    if (!bar) return null;
+    return bar.querySelector(".control-bar-rightbtn") || bar;
+  }
+
+  function refreshPlayerChrome() {
+    var stale = document.querySelectorAll(".aniplus-ctl");
+    if (!settings.enabled || !isWatch()) {
+      stale.forEach(function (el) { el.remove(); });
+      closeMenus();
+      return;
+    }
+    var host = activeControlHost();
+    if (!host) return;
+    stale.forEach(function (el) { if (!host.contains(el)) el.remove(); });
+    if (host.querySelector(".aniplus-ctl")) return;
+    var specs = [
+      ["shot", "截圖", function () { capture("shot"); }],
+      ["cover", "封面", function () { capture("cover"); }],
+      ["record", "錄影", function (el) {
+        if (record) stopRecord(false);
+        else startRecord();
+        el.classList.toggle("is-on", Boolean(record));
+        if (record) record.button = el;
+      }],
+      ["pip", "子母畫面", openPip],
+      ["op", "跳過片頭", skipOp],
+      ["jump", "時間跳躍", function (el) { openJumpMenu(el); }],
+      ["qr", "QR Code", openQr]
+    ];
+    var reversed = false;
+    try { reversed = getComputedStyle(host).flexDirection.indexOf("reverse") >= 0; } catch (e) { reversed = false; }
+    var ordered = reversed ? specs.slice().reverse() : specs;
+    var anchor = reversed ? null : host.querySelector(".vjs-fullscreen-control");
+    ordered.forEach(function (spec) {
+      var el = ctrlButton(spec[0], spec[1], spec[2]);
+      if (anchor) host.insertBefore(el, anchor);
+      else host.appendChild(el);
+    });
+  }
+
+  function settingRow(labelText, control) {
+    var row = document.createElement("div");
+    row.className = "ani-setting-item ani-flex";
+    var label = document.createElement("div");
+    label.className = "ani-setting-label";
+    var main = document.createElement("span");
+    main.className = "ani-setting-label__mian";
+    main.textContent = labelText;
+    label.appendChild(main);
+    var value = document.createElement("div");
+    value.className = "ani-setting-value ani-set-flex-right";
+    value.appendChild(control);
+    row.appendChild(label);
+    row.appendChild(value);
+    return row;
+  }
+
+  function danmakuSection() {
+    var tab = document.getElementById("ani-tab-content-2");
+    if (!tab) return null;
+    var marked = tab.querySelector("#danmu-show, #ani-size-range, #ani-opacity-range");
+    if (marked && marked.closest) {
+      var section = marked.closest(".ani-setting-section");
+      if (section) return section;
+    }
+    return tab;
+  }
+
+  function readControl(box, name) {
+    return box.querySelector("[data-aniplus-field='" + name + "']");
+  }
+
+  function mountDanmakuSettings() {
+    var old = document.getElementById("aniplus-danmaku-settings");
+    if (!settings.enabled || !isWatch()) {
+      if (old) old.remove();
+      return;
+    }
+    var section = danmakuSection();
+    if (!section) return;
+    if (old && section.contains(old)) {
+      if (!old.contains(document.activeElement)) syncDanmakuFields(old);
+      return;
+    }
+    if (old) old.remove();
+    var box = document.createElement("div");
+    box.id = "aniplus-danmaku-settings";
+
+    var hover = document.createElement("input");
+    hover.type = "checkbox";
+    hover.dataset.aniplusField = "hoverPause";
+    hover.addEventListener("change", function () {
+      settings.hoverPause = hover.checked;
+      applyAppearance();
+      saveSettings();
+    });
+    var hoverWrap = document.createElement("div");
+    hoverWrap.className = "ani-checkbox";
+    var hoverLabel = document.createElement("label");
+    hoverLabel.className = "ani-checkbox__label";
+    var hoverFace = document.createElement("div");
+    hoverFace.className = "ani-checkbox__button";
+    hoverLabel.appendChild(hover);
+    hoverLabel.appendChild(hoverFace);
+    hoverWrap.appendChild(hoverLabel);
+    box.appendChild(settingRow("滑過時暫停", hoverWrap));
+
+    function numberField(name, label, min, max, step) {
+      var input = document.createElement("input");
+      input.type = "number";
+      input.min = String(min);
+      input.max = String(max);
+      input.step = String(step);
+      input.className = "ani-input";
+      input.dataset.aniplusField = name;
+      input.addEventListener("change", function () {
+        settings[name] = Number(input.value);
+        applyAppearance();
+        saveSettings();
+      });
+      box.appendChild(settingRow(label, input));
+    }
+
+    var font = document.createElement("input");
+    font.type = "text";
+    font.className = "ani-input";
+    font.placeholder = "不填則不改";
+    font.dataset.aniplusField = "danmakuFont";
+    font.addEventListener("change", function () {
+      settings.danmakuFont = font.value.trim();
+      applyAppearance();
+      saveSettings();
+    });
+    box.appendChild(settingRow("字型", font));
+    numberField("danmakuSize", "字級（0 不改）", 0, 72, 1);
+    numberField("danmakuOpacity", "不透明度（1 不改）", 0.15, 1, 0.05);
+    numberField("danmakuShadow", "陰影", 0, 24, 1);
+    numberField("danmakuOutline", "外框", 0, 12, 1);
+
+    var keywords = document.createElement("textarea");
+    keywords.className = "ani-input ani-input--keyword";
+    keywords.rows = 3;
+    keywords.placeholder = "一行一個，re: 開頭為正規表達式";
+    keywords.dataset.aniplusField = "keywords";
+    keywords.addEventListener("change", function () {
+      settings.keywords = keywords.value.split(/\n/).map(function (line) { return line.trim(); }).filter(Boolean);
+      saveSettings();
+      applyDanmakuFilter();
+    });
+    box.appendChild(settingRow("過濾關鍵字", keywords));
+    syncDanmakuFields(box);
+    section.appendChild(box);
+  }
+
+  function syncDanmakuFields(box) {
+    var hover = readControl(box, "hoverPause");
+    if (hover) hover.checked = Boolean(settings.hoverPause);
+    var font = readControl(box, "danmakuFont");
+    if (font) font.value = settings.danmakuFont || "";
+    ["danmakuSize", "danmakuOpacity", "danmakuShadow", "danmakuOutline"].forEach(function (name) {
+      var input = readControl(box, name);
+      if (input) input.value = String(settings[name]);
+    });
+    var keywords = readControl(box, "keywords");
+    if (keywords) keywords.value = (settings.keywords || []).join("\n");
+  }
+
+  function mountChrome() {
+    ensureHost();
+    refreshPlayerChrome();
+    mountDanmakuSettings();
+    if (!settings.enabled || !settings.trajectory) {
+      document.querySelectorAll(".aniplus-heat, .aniplus-foot").forEach(function (el) { el.remove(); });
+    }
+  }
+
+  function placeHost() {
+    ensureHost();
   }
 
   async function saveSettings() {
@@ -1083,7 +1162,7 @@
     } catch (e) { settings = D.defaults(); }
     applyAppearance();
     if (!settings.nextEpisode) clearCountdown();
-    if (root) buildPanel();
+    mountChrome();
   }
 
   function refreshPlayerChromeSafe() {
@@ -1097,14 +1176,20 @@
       lastHref = href;
       navigating = false;
       clearCountdown();
-      buildPanel();
+      var held = progressHolder();
+      if (held) {
+        delete held.dataset.aniplusHeat;
+        delete held.dataset.aniplusHeatEmpty;
+      }
       renderTrajectory();
       bootMediaSession();
     }
     try { bindVideo(findVideo()); } catch (e) { /* 播放器被換掉 */ }
+    try { mountChrome(); } catch (e) { /* 控制列或設定區還沒長出來 */ }
     refreshPlayerChromeSafe();
     try { tickGuards(); } catch (e) { /* 分級或廣告節點消失 */ }
     applyAppearance();
+    try { renderTrajectory(); } catch (e) { /* 進度條還沒有 */ }
   }
 
   function bootMediaSession() {
@@ -1129,6 +1214,16 @@
       if (!message || destroyed) return;
       if (message.type === "command") onCommand(message.command);
       if (message.type === "insert-image") focusComment(message.dataUrl);
+      if (message.type === "subscribe-current") {
+        var title = seriesKey();
+        var sn = D.snFromUrl(location.href);
+        settings.watchlist = (settings.watchlist || []).filter(function (item) {
+          return D.normalizeTitle(item.title) !== D.normalizeTitle(title);
+        });
+        settings.watchlist.push({ title: title, lastSn: sn, href: location.href, seen: Boolean(sn) });
+        saveSettings();
+        toast("已加入訂閱：" + title);
+      }
     });
     var port = browser.runtime.connect({ name: "aniplus" });
     port.onDisconnect.addListener(function () { shutdown(true); });
@@ -1139,7 +1234,7 @@
 
   document.addEventListener("keydown", onKeyDown, true);
   document.addEventListener("contextmenu", onContextMenu, true);
-  document.addEventListener("fullscreenchange", placeRoot);
+  document.addEventListener("fullscreenchange", placeHost);
   window.addEventListener("popstate", scheduleRefresh);
   window.addEventListener("hashchange", scheduleRefresh);
   window.addEventListener("pageshow", function (event) {
@@ -1176,12 +1271,12 @@
 
   reloadSettings().then(function () {
     if (!document.body) return;
-    buildPanel();
+    mountChrome();
     scheduleRefresh();
     bootMediaSession();
     renderTrajectory();
     Array.from(document.querySelectorAll("[role='dialog'], .modal")).forEach(maybeHideNag);
   }).catch(function () {
-    buildPanel();
+    mountChrome();
   });
 })();
