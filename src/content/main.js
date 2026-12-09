@@ -14,8 +14,14 @@
   var ageClicks = new WeakMap();
   var adClicked = new WeakSet();
   /* 內容腳本的 click() 沒有使用者手勢。分級 promise resolve 之後網站才 play()，
-     Firefox 會以 NotAllowedError 拒絕，畫面停在 0:00。 */
+     Firefox 會以 NotAllowedError 拒絕。暫時靜音時網站會把 ANIME_mute 寫成 true，
+     所以必須立刻還原儲存值，並在第一次真正的使用者手勢時恢復聲音。 */
   var resumePlay = false;
+  var resumeBusy = false;
+  var muteSnap = null;
+  var unmuteArmed = false;
+  var unmuteHandler = null;
+  var storageGuard = null;
   var boundVideos = new WeakSet();
   var record = null;
   var countdownTimer = 0;
@@ -339,21 +345,169 @@
     return false;
   }
 
+  function readSiteMuteStorage() {
+    try {
+      return {
+        mute: localStorage.getItem("ANIME_mute"),
+        volume: localStorage.getItem("ANIME_volume")
+      };
+    } catch (e) {
+      return { mute: null, volume: null };
+    }
+  }
+
+  function writeSiteMuteStorage(snap) {
+    if (!snap) return;
+    try {
+      if (snap.mute == null) localStorage.removeItem("ANIME_mute");
+      else localStorage.setItem("ANIME_mute", snap.mute);
+      if (snap.volume == null) localStorage.removeItem("ANIME_volume");
+      else localStorage.setItem("ANIME_volume", snap.volume);
+    } catch (e) { /* 無痕可能封鎖 */ }
+  }
+
+  function siteWantedMuted(snap) {
+    return Boolean(snap && snap.mute === "true");
+  }
+
+  function autoplayAllowed() {
+    try {
+      if (typeof navigator.getAutoplayPolicy === "function") {
+        return navigator.getAutoplayPolicy("mediaelement") === "allowed";
+      }
+    } catch (e) { /* 舊版沒有這個 API */ }
+    return false;
+  }
+
+  function stopStorageGuard() {
+    if (!storageGuard) return;
+    try { storageGuard(); } catch (e) { /* 已卸下 */ }
+    storageGuard = null;
+  }
+
+  function startStorageGuard(video, snap) {
+    stopStorageGuard();
+    function keep() { writeSiteMuteStorage(snap); }
+    /* 網站在 volumechange 與 canplay 都會寫 ANIME_mute。 */
+    video.addEventListener("volumechange", keep);
+    video.addEventListener("canplay", keep);
+    storageGuard = function () {
+      video.removeEventListener("volumechange", keep);
+      video.removeEventListener("canplay", keep);
+    };
+    keep();
+  }
+
+  function disarmUnmute() {
+    if (!unmuteHandler) {
+      unmuteArmed = false;
+      return;
+    }
+    document.removeEventListener("pointerdown", unmuteHandler, true);
+    document.removeEventListener("keydown", unmuteHandler, true);
+    document.removeEventListener("touchstart", unmuteHandler, true);
+    unmuteHandler = null;
+    unmuteArmed = false;
+  }
+
+  function armUnmute(video, snap) {
+    if (unmuteArmed || siteWantedMuted(snap)) return;
+    disarmUnmute();
+    unmuteArmed = true;
+    function onActivate(event) {
+      if (!event || !event.isTrusted) return;
+      disarmUnmute();
+      stopStorageGuard();
+      try {
+        if (snap && snap.volume != null) {
+          var vol = Number(snap.volume);
+          if (Number.isFinite(vol)) video.volume = vol;
+        }
+        video.muted = siteWantedMuted(snap);
+      } catch (e) { /* 播放器已被換掉 */ }
+      writeSiteMuteStorage(snap);
+      if (video.paused) {
+        var pending = video.play();
+        if (pending && pending.catch) pending.catch(function () {});
+      }
+      muteSnap = null;
+    }
+    unmuteHandler = onActivate;
+    /* 不用 once：非 trusted 事件也會觸發 listener，once 會先拆掉。trusted 時再自行卸下。 */
+    document.addEventListener("pointerdown", onActivate, { capture: true, passive: true });
+    document.addEventListener("keydown", onActivate, { capture: true, passive: true });
+    document.addEventListener("touchstart", onActivate, { capture: true, passive: true });
+  }
+
+  function clearResume() {
+    resumePlay = false;
+    resumeBusy = false;
+    stopStorageGuard();
+    disarmUnmute();
+    muteSnap = null;
+  }
+
   function tryResume(video) {
-    if (!resumePlay || !video) return;
+    if (!resumePlay || !video || resumeBusy) return;
     if (!video.paused && video.currentTime > 0.25 && !adMedia(video) && video.duration > 60) {
       resumePlay = false;
       return;
     }
+    if (autoplayAllowed() && video.muted && muteSnap && !siteWantedMuted(muteSnap)) {
+      try { video.muted = false; } catch (e) { /* 略過 */ }
+      writeSiteMuteStorage(muteSnap);
+    }
+    resumeBusy = true;
     var pending = video.play();
-    if (!pending || !pending.then) return;
+    if (!pending || !pending.then) {
+      resumeBusy = false;
+      return;
+    }
     pending.then(function () {
-      if (!video.paused && !video.muted && !adMedia(video) && video.duration > 60) resumePlay = false;
+      resumeBusy = false;
+      if (!resumePlay) return;
+      if (!video.paused && !adMedia(video) && video.duration > 60) resumePlay = false;
     }).catch(function (err) {
-      if (!resumePlay || !err || err.name !== "NotAllowedError" || video.muted) return;
-      video.muted = true;
+      if (!resumePlay || !err || err.name !== "NotAllowedError") {
+        resumeBusy = false;
+        return;
+      }
+      /* 政策已允許有聲播放時，絕不要改 muted；只再試 play。 */
+      if (autoplayAllowed()) {
+        resumeBusy = false;
+        return;
+      }
+      if (!muteSnap) muteSnap = readSiteMuteStorage();
+      if (video.muted && siteWantedMuted(muteSnap)) {
+        resumeBusy = false;
+        resumePlay = false;
+        return;
+      }
+      startStorageGuard(video, muteSnap);
+      try { video.muted = true; } catch (e) {
+        resumeBusy = false;
+        return;
+      }
+      writeSiteMuteStorage(muteSnap);
       var again = video.play();
-      if (again && again.catch) again.catch(function () {});
+      if (!again || !again.then) {
+        resumeBusy = false;
+        resumePlay = false;
+        armUnmute(video, muteSnap);
+        return;
+      }
+      again.then(function () {
+        writeSiteMuteStorage(muteSnap);
+        resumeBusy = false;
+        resumePlay = false;
+        armUnmute(video, muteSnap);
+      }).catch(function () {
+        stopStorageGuard();
+        writeSiteMuteStorage(muteSnap);
+        try { video.muted = siteWantedMuted(muteSnap); } catch (e2) { /* 略過 */ }
+        resumeBusy = false;
+        resumePlay = false;
+      });
     });
   }
 
@@ -1222,6 +1376,8 @@
     if (href !== lastHref) {
       lastHref = href;
       navigating = false;
+      /* 換集不沿用上一集的暫時靜音／恢復播放旗標。 */
+      clearResume();
       clearCountdown();
       var held = progressHolder();
       if (held) {
