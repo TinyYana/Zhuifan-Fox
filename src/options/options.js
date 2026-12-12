@@ -25,8 +25,8 @@ async function render() {
   applyTheme(settings);
   var app = document.getElementById("app");
   app.textContent = "";
-  app.appendChild(el("h1", "動畫瘋·Plus"));
-  app.appendChild(el("p", "這是 Firefox 的清室重寫版，不是官方，也沒有沿用原擴充套件的程式碼。"));
+  app.appendChild(el("h1", "追番狐"));
+  app.appendChild(el("p", "非官方擴充功能，與巴哈姆特、動畫瘋沒有關係。"));
   if (loaded.syncFailed) app.appendChild(el("p", "同步儲存失敗，已改存這台電腦。無痕視窗若禁止擴充功能存取，請到附加元件設定允許在無痕視窗執行。"));
 
   var status = el("p", "");
@@ -105,7 +105,7 @@ async function render() {
     settings.keywords = keywords.value.split(/\n/).map(function (line) { return line.trim(); }).filter(Boolean);
     persist();
   });
-  danmaku.appendChild(row("過濾關鍵字 Plus", keywords));
+  danmaku.appendChild(row("過濾關鍵字", keywords));
   var blocked = document.createElement("textarea");
   blocked.rows = 3;
   blocked.value = (settings.blockedUsers || []).join("\n");
@@ -232,7 +232,7 @@ async function render() {
     var blob = new Blob([JSON.stringify(D.migrate(settings), null, 2)], { type: "application/json" });
     var link = el("a");
     link.href = URL.createObjectURL(blob);
-    link.download = "aniplus-settings.json";
+    link.download = "zhuifan-fox-settings.json";
     link.click();
   });
   var file = document.createElement("input");

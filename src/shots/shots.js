@@ -190,7 +190,7 @@ async function download(list) {
       failed += 1;
     }
   }
-  say("已下載 " + done + " 張到下載資料夾的 aniplus 資料夾" + (failed ? "，" + failed + " 張失敗" : "") + "。暫存區裡的截圖仍保留。");
+  say("已下載 " + done + " 張到下載資料夾裡的 zhuifan-fox 資料夾" + (failed ? "，" + failed + " 張失敗" : "") + "。暫存區裡的截圖仍保留。");
 }
 
 async function removeSelected() {

@@ -8,7 +8,7 @@ from selenium import webdriver
 from selenium.webdriver.firefox.options import Options
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-XPI = ROOT / "dist" / "anigamer-plus-firefox-1.0.0.xpi"
+XPI = ROOT / "dist" / "zhuifan-fox-1.0.0.xpi"
 FIREFOX = os.environ.get("FIREFOX_BIN", "/tmp/ff-setup/firefox/firefox")
 
 options = Options()
@@ -37,7 +37,7 @@ try:
                 blob = raw[start:end + 1].encode("utf-8").decode("unicode_escape")
                 blob = blob.strip(' "')
                 try:
-                    uuid = json.loads(blob).get(addon) or json.loads(blob).get("anigamer-plus@tinyyana.github.io")
+                    uuid = json.loads(blob).get(addon) or json.loads(blob).get("zhuifan-fox@tinyyana.github.io")
                 except json.JSONDecodeError:
                     uuid = None
         if uuid is None:

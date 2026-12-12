@@ -548,7 +548,7 @@
       pad(d.getHours(), 2) + pad(d.getMinutes(), 2) + pad(d.getSeconds(), 2) + "-" + pad(d.getMilliseconds(), 3);
   }
 
-  /* 下載路徑：aniplus/<作品>_<sn>/<作品>_P<播放位置>_C<截圖時間>[_kind].<ext>
+  /* 下載路徑：zhuifan-fox/<作品>_<sn>/<作品>_P<播放位置>_C<截圖時間>[_kind].<ext>
      同一集放同一個資料夾，依檔名排序就是播放順序；截圖時間也在檔名裡。 */
   function shotFilename(shot, ext) {
     var item = shot || {};
@@ -558,7 +558,7 @@
     var folder = title + (sn ? "_" + sn : "");
     var kind = item.kind && item.kind !== "shot" ? "_" + sanitizeFilename(item.kind) : "";
     var name = title + "_P" + playStamp(item.time) + "_C" + captureStamp(item.created) + kind + "." + (ext || "jpg");
-    return { folder: folder, name: name, path: "aniplus/" + folder + "/" + name };
+    return { folder: folder, name: name, path: "zhuifan-fox/" + folder + "/" + name };
   }
 
   /* 暫存區排序。play：同一集（依 sn）內照播放位置；capture：照截圖時間。 */

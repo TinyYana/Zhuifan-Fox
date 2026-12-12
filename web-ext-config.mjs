@@ -20,6 +20,6 @@ export default {
   ],
   build: {
     overwriteDest: true,
-    filename: "anigamer-plus-firefox-{version}.xpi"
+    filename: "zhuifan-fox-{version}.xpi"
   }
 };

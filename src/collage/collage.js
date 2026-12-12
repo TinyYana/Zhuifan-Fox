@@ -155,7 +155,7 @@ function exportCanvas(type, quality) {
 
 tool("匯出 JPG", async function () {
   var blob = await exportCanvas("image/jpeg", 0.92);
-  download(blob, "aniplus-collage.jpg");
+  download(blob, "zhuifan-fox-collage.jpg");
 });
 tool("匯出 PNG", async function () {
   var blob = await exportCanvas("image/png");

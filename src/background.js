@@ -322,7 +322,7 @@ function downloadPath(filename) {
   var parts = String(filename || "shot.jpg").split(/[\\/]+/).map(function (part) {
     return part.replace(/[\u0000-\u001f\u007f:*?"<>|]+/g, "_").trim();
   }).filter(function (part) { return part && part !== "." && part !== ".."; });
-  if (parts[0] !== "aniplus") parts.unshift("aniplus");
+  if (parts[0] !== "zhuifan-fox") parts.unshift("zhuifan-fox");
   return parts.join("/");
 }
 
@@ -416,7 +416,7 @@ browser.commands.onCommand.addListener(async function (command) {
   try {
     await browser.tabs.sendMessage(tabs[0].id, { type: "command", command: command });
   } catch (e) {
-    await notify("動畫瘋·Plus", "目前分頁尚未套用功能。請允許 ani.gamer.com.tw 權限，或重新整理播放頁。");
+    await notify("追番狐", "目前分頁尚未套用功能。請允許 ani.gamer.com.tw 權限，或重新整理播放頁。");
   }
 });
 
@@ -456,7 +456,7 @@ browser.runtime.onMessage.addListener(function (message, sender, sendResponse) {
     return true;
   }
   if (type === "notify") {
-    notify(message.title || "動畫瘋·Plus", message.message || "", message.url).then(function () { sendResponse({ ok: true }); });
+    notify(message.title || "追番狐", message.message || "", message.url).then(function () { sendResponse({ ok: true }); });
     return true;
   }
   if (type === "proxy-danmu") {

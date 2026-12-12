@@ -1,13 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "動畫瘋·Plus（Firefox）",
+  "name": "追番狐：動畫瘋播放輔助",
   "version": "1.0.0",
   "description": "巴哈姆特動畫瘋的播放輔助：接續下一集、片頭與時間跳躍、彈幕、截圖錄影、子母畫面與本季訂閱通知。非官方，與巴哈姆特無關。",
   "author": "TinyYana",
   "homepage_url": "https://github.com/TinyYana/anigamer-plus-firefox",
   "browser_specific_settings": {
     "gecko": {
-      "id": "anigamer-plus@tinyyana.github.io",
+      "id": "zhuifan-fox@tinyyana.github.io",
       "strict_min_version": "128.0",
       "data_collection_permissions": {
         "required": ["none"]
@@ -41,7 +41,7 @@
     ]
   },
   "action": {
-    "default_title": "動畫瘋·Plus",
+    "default_title": "追番狐",
     "default_popup": "src/popup/popup.html",
     "default_icon": {
       "16": "src/icons/16.png",
