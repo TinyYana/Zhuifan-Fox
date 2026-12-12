@@ -108,6 +108,9 @@ function idb() {
   });
 }
 
+/* 截圖暫存區上限。超過時移除最舊的幾張，並把張數回報給播放頁提示。 */
+var SHOT_LIMIT = 300;
+
 async function rememberShot(shot) {
   var db = await idb();
   await new Promise(function (resolve, reject) {
@@ -118,14 +121,16 @@ async function rememberShot(shot) {
   });
   var all = await listShots();
   all.sort(function (a, b) { return b.created - a.created; });
-  var extra = all.slice(12);
-  if (!extra.length) return;
-  await new Promise(function (resolve, reject) {
-    var tx = db.transaction("shots", "readwrite");
-    extra.forEach(function (item) { tx.objectStore("shots").delete(item.id); });
-    tx.oncomplete = function () { resolve(); };
-    tx.onerror = function () { reject(tx.error); };
-  });
+  var extra = all.slice(SHOT_LIMIT);
+  if (extra.length) {
+    await new Promise(function (resolve, reject) {
+      var tx = db.transaction("shots", "readwrite");
+      extra.forEach(function (item) { tx.objectStore("shots").delete(item.id); });
+      tx.oncomplete = function () { resolve(); };
+      tx.onerror = function () { reject(tx.error); };
+    });
+  }
+  return { count: Math.min(all.length, SHOT_LIMIT), trimmed: extra.length };
 }
 
 function listShots() {
@@ -268,11 +273,34 @@ async function refreshChromeState() {
   await ensureRegistered();
 }
 
+function downloadPath(filename) {
+  var parts = String(filename || "shot.jpg").split("/").map(function (part) {
+    return AniPlusDecisions.sanitizeFilename(part.replace(/\.[^.]*$/, "")) + (/\.[A-Za-z0-9]{2,4}$/.test(part) ? part.match(/\.[A-Za-z0-9]{2,4}$/)[0] : "");
+  }).filter(Boolean);
+  if (parts[0] !== "aniplus") parts.unshift("aniplus");
+  return parts.join("/");
+}
+
+async function openShots(sn) {
+  var base = browser.runtime.getURL("src/shots/shots.html");
+  var url = base + (sn ? "?sn=" + encodeURIComponent(sn) : "");
+  try {
+    var tabs = (await browser.tabs.query({})).filter(function (tab) { return String(tab.url || "").indexOf(base) === 0; });
+    if (tabs[0]) {
+      await browser.tabs.update(tabs[0].id, { active: true, url: url });
+      try { await browser.windows.update(tabs[0].windowId, { focused: true }); } catch (e) { /* Android 沒有視窗 */ }
+      return { ok: true };
+    }
+  } catch (e) { /* 查不到就開新分頁 */ }
+  await browser.tabs.create({ url: url });
+  return { ok: true };
+}
+
 async function downloadFile(filename, dataUrl) {
   try {
     var id = await browser.downloads.download({
       url: dataUrl,
-      filename: "aniplus/" + filename,
+      filename: downloadPath(filename),
       saveAs: false,
       conflictAction: "uniquify"
     });
@@ -322,6 +350,14 @@ browser.contextMenus.onClicked.addListener(function (info) {
 
 browser.commands.onCommand.addListener(async function (command) {
   var tabs = [];
+  if (command === "open-shots") {
+    try {
+      tabs = await browser.tabs.query({ active: true, currentWindow: true });
+      var sn = tabs[0] && tabs[0].url ? AniPlusDecisions.snFromUrl(tabs[0].url) : "";
+      await openShots(sn);
+    } catch (e) { await openShots(""); }
+    return;
+  }
   try { tabs = await browser.tabs.query({ active: true, currentWindow: true }); }
   catch (e) { return; }
   if (!tabs[0]) return;
@@ -339,9 +375,15 @@ browser.runtime.onMessage.addListener(function (message, sender, sendResponse) {
     return true;
   }
   if (type === "save-shot") {
-    rememberShot(message.shot).then(function () { sendResponse({ ok: true }); }).catch(function (e) {
+    rememberShot(message.shot).then(function (info) {
+      sendResponse({ ok: true, count: info.count, trimmed: info.trimmed });
+    }).catch(function (e) {
       sendResponse({ ok: false, error: String(e && e.message || e) });
     });
+    return true;
+  }
+  if (type === "open-shots") {
+    openShots(message.sn).then(sendResponse).catch(function () { sendResponse({ ok: false }); });
     return true;
   }
   if (type === "list-shots") {

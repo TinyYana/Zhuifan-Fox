@@ -118,23 +118,60 @@ async function render() {
 
   var keys = el("section");
   keys.appendChild(el("h2", "頁面內快捷鍵"));
-  keys.appendChild(el("p", "填 Firefox 的 event.code，例如 KeyG。留白就只用附加元件捷徑。截圖與彈幕不能設成同一顆。打字時不會觸發。"));
-  ["keyScreenshot", "keyDanmaku", "keySkipOp", "keyNext"].forEach(function (key) {
-    var labels = { keyScreenshot: "截圖", keyDanmaku: "彈幕開關", keySkipOp: "跳過片頭", keyNext: "下一集" };
-    keys.appendChild(text(key, labels[key]));
+  keys.appendChild(el("p", "點一下欄位再按想用的鍵，可以加 Shift、Ctrl、Alt。按 Backspace 或 Delete 清空。在輸入框打字時不會觸發；同一顆鍵只會留給排在前面的功能。"));
+  var keyWarn = el("p", "");
+  keyWarn.className = "note";
+  D.KEY_FIELDS.forEach(function (field) {
+    var input = document.createElement("input");
+    input.type = "text";
+    input.readOnly = true;
+    input.className = "key-capture";
+    input.value = D.bindingLabel(settings[field.key]) || "（未設定）";
+    input.setAttribute("aria-label", field.label + "的快捷鍵");
+    input.addEventListener("keydown", function (event) {
+      if (event.key === "Tab") return;
+      event.preventDefault();
+      var binding = "";
+      if (event.key !== "Backspace" && event.key !== "Delete") {
+        binding = D.bindingFromEvent(event);
+        if (!binding) return;
+      }
+      var clash = binding && D.KEY_FIELDS.filter(function (other) {
+        return other.key !== field.key && settings[other.key] === binding;
+      })[0];
+      if (clash) {
+        keyWarn.textContent = D.bindingLabel(binding) + " 已經給「" + clash.label + "」用了，請換一顆，或先清空那一項。";
+        return;
+      }
+      keyWarn.textContent = "";
+      settings[field.key] = binding;
+      input.value = D.bindingLabel(binding) || "（未設定）";
+      persist();
+    });
+    keys.appendChild(row(field.label, input));
   });
-  var warn = el("p", "");
-  if (D.bindingsConflict(settings.keyScreenshot, settings.keyDanmaku)) warn.textContent = "截圖與彈幕快捷鍵重複，儲存時會清掉彈幕鍵。";
-  keys.appendChild(warn);
+  var restore = el("button", "還原預設快捷鍵");
+  restore.addEventListener("click", function () {
+    var base = D.defaults();
+    D.KEY_FIELDS.forEach(function (field) { settings[field.key] = base[field.key]; });
+    persist().then(render);
+  });
+  keys.appendChild(keyWarn);
+  keys.appendChild(restore);
+  keys.appendChild(el("p", "另有附加元件捷徑（預設 Alt+Shift+S 截圖、Alt+Shift+G 暫存區等），可在 about:addons 右上齒輪的「管理擴充套件快捷鍵」修改。子母畫面只能用頁面內快捷鍵或按鈕開，Firefox 不讓附加元件捷徑開啟。"));
   app.appendChild(keys);
 
   var media = el("section");
   media.appendChild(el("h2", "截圖與錄影"));
-  media.appendChild(number("screenshotWidth", "截圖寬度", 640, 1920));
-  media.appendChild(number("screenshotHeight", "截圖高度", 360, 1080));
-  media.appendChild(check("shotDanmaku", "截圖包含彈幕"));
-  media.appendChild(check("shotInfo", "截圖加上作品名與時間"));
-  media.appendChild(check("shotAutoDownload", "截圖後自動下載"));
+  media.appendChild(el("p", "截圖只取影片本身的畫面，不含彈幕、播放器按鈕與文字，照影片原始比例輸出。截圖先存進暫存區，要下載時再到暫存區挑。"));
+  media.appendChild(number("screenshotWidth", "截圖最大寬度", 640, 1920));
+  media.appendChild(number("screenshotHeight", "截圖最大高度", 360, 1080));
+  media.appendChild(check("shotAutoDownload", "截圖時同時下載（預設關）"));
+  var shotsBtn = el("button", "開啟截圖暫存區");
+  shotsBtn.addEventListener("click", function () {
+    location.href = browser.runtime.getURL("src/shots/shots.html");
+  });
+  media.appendChild(shotsBtn);
   var format = document.createElement("select");
   ["webm", "mp4", "gif"].forEach(function (value) {
     var option = el("option", value === "mp4" ? "mp4（不支援時改存 webm）" : value);

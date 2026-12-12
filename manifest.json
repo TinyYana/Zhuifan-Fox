@@ -74,19 +74,31 @@
   ],
   "commands": {
     "screenshot": {
-      "suggested_key": { "default": "Ctrl+Shift+Y" },
-      "description": "截圖"
+      "suggested_key": { "default": "Alt+Shift+S" },
+      "description": "截圖（存進暫存區）"
+    },
+    "cover": {
+      "suggested_key": { "default": "Alt+Shift+C" },
+      "description": "擷取封面（存進暫存區）"
+    },
+    "open-shots": {
+      "suggested_key": { "default": "Alt+Shift+G" },
+      "description": "開啟截圖暫存區"
+    },
+    "record": {
+      "suggested_key": { "default": "Alt+Shift+R" },
+      "description": "錄影開始／停止"
     },
     "toggle-danmaku": {
-      "suggested_key": { "default": "Ctrl+Shift+U" },
+      "suggested_key": { "default": "Alt+Shift+D" },
       "description": "開關彈幕"
     },
     "skip-op": {
-      "suggested_key": { "default": "Ctrl+Shift+O" },
+      "suggested_key": { "default": "Alt+Shift+O" },
       "description": "跳過片頭曲"
     },
     "next-episode": {
-      "suggested_key": { "default": "Ctrl+Shift+N" },
+      "suggested_key": { "default": "Alt+Shift+N" },
       "description": "接續下一集"
     }
   }

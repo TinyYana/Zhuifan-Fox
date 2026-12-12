@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>截圖暫存區 · 動畫瘋·Plus</title>
+  <link rel="stylesheet" href="shots.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="heading">
+      <h1>截圖暫存區</h1>
+      <p id="summary" class="muted">讀取中…</p>
+    </div>
+    <div class="controls">
+      <label class="field">排序
+        <select id="sort">
+          <option value="play">依播放時間</option>
+          <option value="capture">依截圖時間</option>
+        </select>
+      </label>
+      <label class="field">範圍
+        <select id="scope">
+          <option value="all">全部作品</option>
+          <option value="episode">只看目前這一集</option>
+        </select>
+      </label>
+    </div>
+    <div class="actions">
+      <button type="button" id="select-all">全選</button>
+      <button type="button" id="download-selected" class="primary" disabled>下載選取</button>
+      <button type="button" id="download-all">全部下載</button>
+      <button type="button" id="delete-selected" class="danger" disabled>刪除選取</button>
+    </div>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+  </header>
+  <main id="groups"></main>
+  <dialog id="viewer">
+    <figure>
+      <img id="viewer-img" alt="">
+      <figcaption id="viewer-cap"></figcaption>
+    </figure>
+    <div class="viewer-actions">
+      <button type="button" id="viewer-prev" aria-label="上一張">←</button>
+      <button type="button" id="viewer-download">下載這張</button>
+      <button type="button" id="viewer-next" aria-label="下一張">→</button>
+      <button type="button" id="viewer-close">關閉</button>
+    </div>
+  </dialog>
+  <script src="../lib/browser.js"></script>
+  <script src="../lib/decisions.js"></script>
+  <script src="../lib/store.js"></script>
+  <script src="shots.js"></script>
+</body>
+</html>

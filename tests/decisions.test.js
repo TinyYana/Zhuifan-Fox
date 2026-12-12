@@ -13,7 +13,7 @@ test("defaults and migration keep sane types", function () {
     keyScreenshot: "KeyG",
     keyDanmaku: "KeyG"
   });
-  assert.equal(settings.schemaVersion, 2);
+  assert.equal(settings.schemaVersion, 3);
   assert.deepEqual(settings.keywords, ["空降", "座標"]);
   assert.equal(settings.nextCountdown, 30);
   assert.equal(settings.recordFormat, "webm");
@@ -21,7 +21,9 @@ test("defaults and migration keep sane types", function () {
   assert.equal(D.migrate({ schemaVersion: 1, darkMode: "follow" }).darkMode, "off");
   assert.equal(D.migrate({ schemaVersion: 2, darkMode: "system" }).darkMode, "system");
   assert.equal(settings.jumpPoints.length, 1);
-  assert.equal(settings.keyDanmaku, "");
+  /* 與截圖同一顆的彈幕鍵被讓出，改回它自己的預設鍵。 */
+  assert.equal(settings.keyScreenshot, "KeyG");
+  assert.equal(settings.keyDanmaku, "KeyD");
   assert.equal(settings.enabled, true);
 });
 
@@ -116,4 +118,79 @@ test("filenames and clocks", function () {
   assert.equal(D.snFromUrl("https://ani.gamer.com.tw/animeVideo.php?sn=42&x=1"), "42");
   assert.equal(D.nagText("請關閉廣告攔截器"), true);
   assert.equal(D.skipAdLooksCountdown("5秒後可略過"), true);
+});
+
+test("shortcut defaults, migration keeps custom keys, explicit blanks stay blank", function () {
+  var base = D.defaults();
+  assert.equal(base.keyScreenshot, "KeyS");
+  assert.equal(base.keyShots, "KeyG");
+  var seen = {};
+  D.KEY_FIELDS.forEach(function (field) {
+    assert.ok(base[field.key], field.key);
+    assert.equal(seen[base[field.key]], undefined, "default keys must not collide");
+    seen[base[field.key]] = true;
+  });
+  /* 第 2 版的空白是「沒設」：補預設，但不搶使用者已經用掉的鍵。 */
+  var old = D.migrate({ schemaVersion: 2, keyScreenshot: "", keyNext: "KeyS", keyDanmaku: "" });
+  assert.equal(old.keyNext, "KeyS");
+  assert.equal(old.keyScreenshot, "");
+  assert.equal(old.keyDanmaku, "KeyD");
+  /* 第 3 版之後的空白是刻意清空。 */
+  assert.equal(D.migrate({ schemaVersion: 3, keyRecord: "" }).keyRecord, "");
+  assert.equal(D.migrate({ schemaVersion: 3, keyRecord: "shift+r" }).keyRecord, "Shift+KeyR");
+});
+
+test("binding parsing and labels", function () {
+  assert.equal(D.normalizeBinding("ctrl+shift+KeyA"), "Ctrl+Shift+KeyA");
+  assert.equal(D.normalizeBinding("Shift+ShiftLeft"), "");
+  assert.equal(D.normalizeBinding("Hyper+KeyA"), "");
+  assert.equal(D.bindingFromEvent({ code: "KeyS", shiftKey: true }), "Shift+KeyS");
+  assert.equal(D.bindingFromEvent({ code: "KeyS" }), "KeyS");
+  assert.equal(D.bindingFromEvent({ code: "ControlLeft", ctrlKey: true }), "");
+  assert.equal(D.bindingLabel("Shift+KeyS"), "Shift+S");
+  assert.equal(D.bindingLabel("Digit3"), "3");
+  assert.equal(D.bindingsConflict("KeyG", "keyg"), true);
+});
+
+test("screenshot keeps the video's own aspect and never upscales", function () {
+  assert.deepEqual(D.frameSize(1920, 1080, 1920, 1080), { width: 1920, height: 1080 });
+  assert.deepEqual(D.frameSize(1280, 720, 1920, 1080), { width: 1280, height: 720 });
+  assert.deepEqual(D.frameSize(1440, 1080, 1920, 1080), { width: 1440, height: 1080 });
+  assert.deepEqual(D.frameSize(3840, 2160, 1280, 1080), { width: 1280, height: 720 });
+  assert.deepEqual(D.frameSize(0, 0, 1920, 1080), { width: 0, height: 0 });
+});
+
+test("shot filenames sort by playback time and carry capture time", function () {
+  var created = new Date(2026, 11, 12, 13, 36, 5, 7).getTime();
+  var a = D.shotFilename({ title: "葬送的芙莉蓮 [7]", sn: "52628", time: 83.4567, created: created, kind: "shot" });
+  assert.equal(a.folder, "葬送的芙莉蓮_[7]_52628");
+  assert.equal(a.name, "葬送的芙莉蓮_[7]_P00-01-23.457_C20261212-133605-007.jpg");
+  assert.equal(a.path, "aniplus/" + a.folder + "/" + a.name);
+  var cover = D.shotFilename({ title: "x", sn: "1", time: 3725, created: created, kind: "cover" }, "png");
+  assert.equal(cover.name, "x_P01-02-05.000_C20261212-133605-007_cover.png");
+  /* 晚截、但播放位置較前的那張，檔名排序要在前面。 */
+  var early = D.shotFilename({ title: "t", sn: "9", time: 9.5, created: created + 60000 }).name;
+  var late = D.shotFilename({ title: "t", sn: "9", time: 600, created: created }).name;
+  assert.ok(early < late);
+  assert.equal(D.playStamp(0), "00-00-00.000");
+  assert.equal(D.sanitizeFilename("..a/b:c.."), "a_b_c");
+});
+
+test("stash sorting by playback or capture time", function () {
+  var list = [
+    { id: "a", sn: "20", time: 50, created: 1 },
+    { id: "b", sn: "10", time: 300, created: 2 },
+    { id: "c", sn: "10", time: 5, created: 3 },
+    { id: "d", sn: "20", time: 10, created: 4 }
+  ];
+  assert.deepEqual(D.sortShots(list, "play").map(function (x) { return x.id; }), ["c", "b", "d", "a"]);
+  assert.deepEqual(D.sortShots(list, "capture").map(function (x) { return x.id; }), ["a", "b", "c", "d"]);
+});
+
+test("age gate is only auto-clicked when Firefox allows audible playback", function () {
+  assert.equal(D.ageGateAction({ enabled: true, gateVisible: true, attempts: 0, audibleAllowed: true }), "click");
+  assert.equal(D.ageGateAction({ enabled: true, gateVisible: true, attempts: 0, audibleAllowed: false }), "wait-gesture");
+  assert.equal(D.ageGateAction({ enabled: false, gateVisible: true, attempts: 0, audibleAllowed: true }), "none");
+  assert.equal(D.ageGateAction({ enabled: true, gateVisible: false, attempts: 0, audibleAllowed: true }), "none");
+  assert.equal(D.ageGateAction({ enabled: true, gateVisible: true, attempts: 2, audibleAllowed: true }), "none");
 });
