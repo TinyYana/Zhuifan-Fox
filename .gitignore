@@ -1,6 +1,5 @@
 node_modules/
 web-ext-artifacts/
-dist/*.zip
-dist/*.xpi
+dist/
 *.log
 .DS_Store

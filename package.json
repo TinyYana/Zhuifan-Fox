@@ -2,7 +2,17 @@
   "name": "anigamer-plus-firefox",
   "version": "1.0.0",
   "private": true,
-  "description": "Firefox port of 動畫瘋·Plus behavior, clean-room.",
+  "description": "巴哈姆特動畫瘋的非官方 Firefox 播放輔助擴充功能。",
+  "author": "TinyYana",
+  "license": "MIT",
+  "homepage": "https://github.com/TinyYana/anigamer-plus-firefox#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TinyYana/anigamer-plus-firefox.git"
+  },
+  "bugs": {
+    "url": "https://github.com/TinyYana/anigamer-plus-firefox/issues"
+  },
   "scripts": {
     "lint": "web-ext lint",
     "build": "web-ext build --overwrite-dest --filename anigamer-plus-firefox-{version}.xpi",
