@@ -278,7 +278,12 @@
   function isTypingTarget(el) {
     if (!el) return false;
     var tag = String(el.tagName || "").toLowerCase();
-    if (tag === "input" || tag === "textarea" || tag === "select") return true;
+    if (tag === "input") {
+      /* 勾選框、按鈕不會打字；點完暫存區的勾選框，快捷鍵要照常能用。 */
+      var type = String(el.type || el.getAttribute && el.getAttribute("type") || "text").toLowerCase();
+      return !/^(checkbox|radio|button|submit|reset|image)$/.test(type);
+    }
+    if (tag === "textarea" || tag === "select") return true;
     if (el.isContentEditable) return true;
     return false;
   }

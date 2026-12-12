@@ -69,6 +69,8 @@
     window.removeEventListener("keydown", onKeyDown, true);
     window.removeEventListener("click", noteGateChoice, true);
     disarmGesture();
+    var stashPanel = document.getElementById("aniplus-stash");
+    if (stashPanel) stashPanel.remove();
     clearInterval(locationTimer);
     clearInterval(countdownTimer);
     if (record && record.stop) {
@@ -572,6 +574,291 @@
     });
   }
 
+  /* 截圖暫存區（頁內）：放在集數列表正下方，按 G 或控制列按鈕開關。
+     不另開分頁；全部作品的管理才用擴充頁。 */
+  var stash = { open: false, sort: "play", shots: [], selected: new Set(), loading: false, seq: 0, busy: false, anchor: null, anchorSn: "" };
+
+  function stashSn() {
+    /* 只有真正的播放頁（animeVideo.php?sn=）才放頁內暫存區，其他頁開完整暫存區。 */
+    if (!/animeVideo\.php/i.test(location.pathname)) return "";
+    return D.snFromUrl(location.href) || "";
+  }
+
+  function holdsEpisode(scope, sn) {
+    /* 至少兩集的連結、而且有一個剛好是這一集（不能讓 sn=123 配到 sn=1234），
+       才算集數列表；單一集數項目不算，免得面板插進列表中間。 */
+    var links = scope.querySelectorAll("a[href*='sn=']");
+    if (links.length < 2) return false;
+    for (var i = 0; i < links.length; i++) {
+      if (D.snFromUrl(links[i].href) === sn) return true;
+    }
+    return false;
+  }
+
+  function episodeBox(sn) {
+    if (!sn) return null;
+    var pool = Array.from(document.querySelectorAll(".season, [class*='episode'], [class*='season']")).filter(function (scope) {
+      return !scope.closest("#aniplus-stash") && holdsEpisode(scope, sn);
+    });
+    var counted = pool.map(function (scope) {
+      return { scope: scope, size: scope.querySelectorAll("a[href*='sn=']").length, season: scope.classList.contains("season") };
+    });
+    /* 網站的 .season 優先；沒有就取最小的那個集數容器。sort 是穩定的，結果不會因面板插入而改變。 */
+    counted.sort(function (a, b) {
+      if (a.season !== b.season) return a.season ? -1 : 1;
+      return a.size - b.size;
+    });
+    return counted.length ? counted[0].scope : null;
+  }
+
+  function stashAnchor(sn) {
+    /* 有集數列表就放在它下面；單集作品沒有列表，就放在播放器區塊下面。
+       找過一次就記住，之後只做便宜的檢查，不必每次 DOM 變動都掃整頁。 */
+    var cached = stash.anchor;
+    if (cached && cached.isConnected && cached.parentNode && stash.anchorSn === sn) return cached;
+    stash.anchor = null;
+    var box = episodeBox(sn);
+    if (box && box.parentNode) {
+      stash.anchor = box;
+      stash.anchorSn = sn;
+      return box;
+    }
+    var player = playerBox();
+    if (!player) return null;
+    return player.closest(".videoframe, .player, .container-player") || player;
+  }
+
+  function placeStash() {
+    var panel = document.getElementById("aniplus-stash");
+    if (!stash.open || !settings.enabled || !isWatch()) {
+      if (panel) panel.remove();
+      return null;
+    }
+    var sn = stashSn();
+    if (!sn) {
+      if (panel) panel.remove();
+      return null;
+    }
+    var anchor = stashAnchor(sn);
+    if (!anchor || !anchor.parentNode) return null;
+    if (!panel) {
+      /* 網站重畫集數列表或關掉再開總開關時，面板會被拿掉；重建時把已讀到的截圖畫回去。 */
+      panel = buildStash();
+      renderStash(panel);
+    }
+    /* 已經在正確位置就不動，避免 MutationObserver 無限循環。 */
+    if (panel.previousElementSibling !== anchor || panel.parentNode !== anchor.parentNode) {
+      anchor.parentNode.insertBefore(panel, anchor.nextSibling);
+    }
+    return panel;
+  }
+
+  function stashEl(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function stashButton(text, fn, cls) {
+    var button = stashEl("button", cls || "", text);
+    button.type = "button";
+    button.addEventListener("click", function (event) {
+      event.preventDefault();
+      /* 面板在網頁的 DOM 裡，只接受使用者真的按下去，不讓網頁腳本代按。 */
+      if (!event.isTrusted) return;
+      fn();
+    });
+    return button;
+  }
+
+  function buildStash() {
+    var panel = stashEl("section");
+    panel.id = "aniplus-stash";
+    panel.setAttribute("aria-label", "截圖暫存區");
+    var head = stashEl("div", "aniplus-stash-head");
+    var title = stashEl("h3", "aniplus-stash-title", "截圖暫存區");
+    var sort = stashEl("select", "aniplus-stash-sort");
+    [["play", "依播放時間"], ["capture", "依截圖時間"]].forEach(function (pair) {
+      var option = stashEl("option", null, pair[1]);
+      option.value = pair[0];
+      sort.appendChild(option);
+    });
+    sort.value = stash.sort;
+    sort.setAttribute("aria-label", "排序");
+    sort.addEventListener("change", function () {
+      stash.sort = sort.value;
+      renderStash();
+      /* 選完就把焦點還給頁面，不然下拉選單一直拿著焦點，快捷鍵會被當成打字。 */
+      sort.blur();
+    });
+    var tools = stashEl("div", "aniplus-stash-tools");
+    tools.appendChild(sort);
+    tools.appendChild(stashButton("全選", toggleStashAll, "aniplus-stash-all"));
+    tools.appendChild(stashButton("下載選取", function () { downloadStash(selectedStash()); }, "aniplus-stash-dl"));
+    tools.appendChild(stashButton("全部下載", function () { downloadStash(stashOrder()); }, "aniplus-stash-dlall"));
+    tools.appendChild(stashButton("刪除選取", deleteStash, "aniplus-stash-del"));
+    tools.appendChild(stashButton("全部作品…", openShots, "aniplus-stash-more"));
+    tools.appendChild(stashButton("收起", function () { toggleStash(false); }, "aniplus-stash-close"));
+    head.appendChild(title);
+    head.appendChild(tools);
+    panel.appendChild(head);
+    panel.appendChild(stashEl("p", "aniplus-stash-status"));
+    panel.appendChild(stashEl("div", "aniplus-stash-grid"));
+    return panel;
+  }
+
+  function stashOrder() {
+    return D.sortShots(stash.shots, stash.sort);
+  }
+
+  function selectedStash() {
+    return stashOrder().filter(function (shot) { return stash.selected.has(shot.id); });
+  }
+
+  function stashStatus(text) {
+    var panel = document.getElementById("aniplus-stash");
+    var node = panel && panel.querySelector(".aniplus-stash-status");
+    if (node) node.textContent = text || "";
+  }
+
+  function renderStash(target) {
+    var panel = target || document.getElementById("aniplus-stash");
+    if (!panel) return;
+    var grid = panel.querySelector(".aniplus-stash-grid");
+    var scrollTop = grid.scrollTop;
+    var order = stashOrder();
+    var ids = new Set(order.map(function (shot) { return shot.id; }));
+    stash.selected.forEach(function (id) { if (!ids.has(id)) stash.selected.delete(id); });
+    var title = panel.querySelector(".aniplus-stash-title");
+    title.textContent = "截圖暫存區・這一集 " + order.length + " 張";
+    grid.textContent = "";
+    if (!order.length) {
+      grid.appendChild(stashEl("p", "aniplus-stash-empty", stash.loading ? "讀取中…" : "這一集還沒有截圖。按截圖鍵" + keyHint("keyScreenshot") + "或控制列的截圖按鈕，截圖會先存在這裡。"));
+    }
+    order.forEach(function (shot) {
+      var card = stashEl("figure", "aniplus-stash-card" + (stash.selected.has(shot.id) ? " is-selected" : ""));
+      var pick = stashEl("input");
+      pick.type = "checkbox";
+      pick.checked = stash.selected.has(shot.id);
+      pick.setAttribute("aria-label", "選取 " + D.formatTime(shot.time));
+      pick.addEventListener("change", function () {
+        if (pick.checked) stash.selected.add(shot.id);
+        else stash.selected.delete(shot.id);
+        card.classList.toggle("is-selected", pick.checked);
+        syncStashButtons();
+      });
+      var img = stashEl("img");
+      img.src = shot.dataUrl;
+      img.alt = "截圖 " + D.formatTime(shot.time);
+      img.loading = "lazy";
+      img.title = "跳到 " + D.formatTime(shot.time);
+      img.addEventListener("click", function () {
+        var video = findVideo();
+        if (video) { try { video.currentTime = Number(shot.time) || 0; } catch (e) { /* 播放器還沒準備好 */ } }
+      });
+      var cap = stashEl("figcaption", null, (shot.kind === "cover" ? "封面・" : "") + D.formatTime(shot.time) + " ");
+      var save = stashButton("下載", function () { downloadStash([shot]); }, "aniplus-stash-one");
+      save.setAttribute("aria-label", "下載 " + D.formatTime(shot.time) + " 這張");
+      cap.appendChild(save);
+      card.appendChild(pick);
+      card.appendChild(img);
+      card.appendChild(cap);
+      grid.appendChild(card);
+    });
+    grid.scrollTop = scrollTop;
+    syncStashButtons(panel);
+  }
+
+  function syncStashButtons(target) {
+    var panel = target || document.getElementById("aniplus-stash");
+    if (!panel) return;
+    var count = stash.selected.size;
+    var total = stash.shots.length;
+    panel.querySelector(".aniplus-stash-dl").disabled = !count || stash.busy;
+    panel.querySelector(".aniplus-stash-del").disabled = !count || stash.busy;
+    panel.querySelector(".aniplus-stash-dlall").disabled = !total || stash.busy;
+    panel.querySelector(".aniplus-stash-all").textContent = count && count === total ? "取消全選" : "全選";
+  }
+
+  function toggleStashAll() {
+    var all = stash.selected.size && stash.selected.size === stash.shots.length;
+    stash.selected.clear();
+    if (!all) stash.shots.forEach(function (shot) { stash.selected.add(shot.id); });
+    renderStash();
+  }
+
+  async function loadStash() {
+    var sn = stashSn();
+    if (!stash.open || !sn) return;
+    /* 換集或連續截圖時可能同時有好幾次讀取，只採用最後一次、而且還是同一集的結果。 */
+    var seq = ++stash.seq;
+    stash.loading = true;
+    renderStash();
+    var result = { ok: false, shots: [] };
+    try { result = await browser.runtime.sendMessage({ type: "list-shots", sn: sn }); }
+    catch (e) { result = { ok: false, shots: [] }; }
+    if (seq !== stash.seq || sn !== stashSn() || !alive()) return;
+    stash.loading = false;
+    stash.shots = (result && result.shots) || [];
+    renderStash();
+    stashStatus(result && result.ok ? "" : "讀不到暫存區，請重新整理播放頁");
+  }
+
+  async function downloadStash(list) {
+    if (!list.length || stash.busy) return;
+    stash.busy = true;
+    syncStashButtons();
+    var failed = 0;
+    for (var i = 0; i < list.length; i++) {
+      stashStatus("下載中 " + (i + 1) + "／" + list.length + "…");
+      var shot = list[i];
+      var ok = false;
+      try {
+        var result = await browser.runtime.sendMessage({ type: "download", filename: D.shotFilename(shot, "jpg").path, dataUrl: shot.dataUrl });
+        ok = Boolean(result && result.ok);
+      } catch (e) { ok = false; }
+      if (!ok) failed += 1;
+    }
+    stash.busy = false;
+    syncStashButtons();
+    stashStatus("已下載 " + (list.length - failed) + " 張" + (failed ? "，" + failed + " 張失敗" : "") + "。");
+  }
+
+  async function deleteStash() {
+    var ids = Array.from(stash.selected);
+    if (!ids.length || stash.busy) return;
+    if (!confirm("要從暫存區刪除 " + ids.length + " 張截圖嗎？沒下載過的會一起消失，不能復原。")) return;
+    var result = { ok: false };
+    try { result = await browser.runtime.sendMessage({ type: "delete-shots", ids: ids }); }
+    catch (e) { result = { ok: false }; }
+    if (!result || !result.ok) { stashStatus("刪除失敗，請重試"); return; }
+    stash.selected.clear();
+    await loadStash();
+    stashStatus("已刪除 " + ids.length + " 張。");
+  }
+
+  function toggleStash(force) {
+    stash.open = typeof force === "boolean" ? force : !stash.open;
+    if (stash.open && !stashSn()) {
+      /* 不在播放頁（或網址沒有集數）就開完整暫存區。 */
+      stash.open = false;
+      openShots();
+      return;
+    }
+    var panel = placeStash();
+    if (stash.open && !panel) {
+      /* 頁面還沒長出集數列表或播放器時，退回開完整暫存區。 */
+      stash.open = false;
+      openShots();
+      return;
+    }
+    if (stash.open) {
+      loadStash();
+      try { panel.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (e) { /* 略過 */ }
+    }
+  }
+
   async function capture(kind) {
     var video = findVideo();
     if (!video || !video.videoWidth) { toast("影片還沒準備好"); return; }
@@ -606,6 +893,7 @@
       return;
     }
     if (settings.shotAutoDownload) await sendDownload(names, shot.dataUrl);
+    if (stash.open) loadStash();
     var where = "（" + D.formatTime(shot.time) + "）";
     var tail = saved.trimmed ? "。暫存區已滿，移除了最舊的 " + saved.trimmed + " 張" : "";
     var open = settings.keyShots ? "，按 " + D.bindingLabel(settings.keyShots) + " 開暫存區" : "";
@@ -987,7 +1275,7 @@
   var ACTIONS = {
     keyScreenshot: function () { capture("shot"); },
     keyCover: function () { capture("cover"); },
-    keyShots: openShots,
+    keyShots: function () { toggleStash(); },
     keyRecord: toggleRecord,
     keyPip: openPip,
     keyDanmaku: toggleDanmaku,
@@ -1027,7 +1315,7 @@
     if (!settings.enabled) return;
     var field = COMMANDS[command];
     if (!field) return;
-    if (!isWatch() && field !== "keyShots") { toast("請在播放頁使用"); return; }
+    if (!isWatch()) { toast("請在播放頁使用"); return; }
     ACTIONS[field]();
   }
 
@@ -1120,7 +1408,7 @@
     var specs = [
       ["shot", "截圖", "keyScreenshot", function () { capture("shot"); }],
       ["cover", "封面", "keyCover", function () { capture("cover"); }],
-      ["shots", "截圖暫存區", "keyShots", openShots],
+      ["shots", "截圖暫存區", "keyShots", function () { toggleStash(); }],
       ["record", "錄影", "keyRecord", toggleRecord],
       ["pip", "子母畫面", "keyPip", openPip],
       ["op", "跳過片頭", "keySkipOp", skipOp],
@@ -1321,8 +1609,12 @@
     if (href !== lastHref) {
       lastHref = href;
       navigating = false;
-      /* 換集時取消還在等手勢的代按。 */
+      /* 換集時取消還在等手勢的代按；暫存區改讀新的一集。 */
       clearResume();
+      stash.selected.clear();
+      stash.shots = [];
+      stash.anchor = null;
+      if (stash.open) loadStash();
       clearCountdown();
       var held = progressHolder();
       if (held) {
@@ -1334,6 +1626,7 @@
     }
     try { bindVideo(findVideo()); } catch (e) { /* 播放器被換掉 */ }
     try { mountChrome(); } catch (e) { /* 控制列或設定區還沒長出來 */ }
+    try { placeStash(); } catch (e) { /* 集數列表還沒長出來 */ }
     refreshPlayerChromeSafe();
     try { tickGuards(); } catch (e) { /* 分級或廣告節點消失 */ }
     applyAppearance();
