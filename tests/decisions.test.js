@@ -185,6 +185,21 @@ test("stash sorting by playback or capture time", function () {
   ];
   assert.deepEqual(D.sortShots(list, "play").map(function (x) { return x.id; }), ["c", "b", "d", "a"]);
   assert.deepEqual(D.sortShots(list, "capture").map(function (x) { return x.id; }), ["a", "b", "c", "d"]);
+  /* 沒有 sn 的放最後，並依作品名分開，不會跨作品穿插。 */
+  var loose = [
+    { id: 1, sn: "", title: "B", time: 1, created: 1 },
+    { id: 2, sn: "", title: "A", time: 2, created: 2 },
+    { id: 3, sn: "", title: "B", time: 3, created: 3 },
+    { id: 4, sn: "5", title: "C", time: 9, created: 4 }
+  ];
+  assert.deepEqual(D.sortShots(loose, "play").map(function (x) { return x.id; }), [4, 2, 1, 3]);
+});
+
+test("long titles keep both time stamps in the filename", function () {
+  var long = new Array(81).join("長");
+  var names = D.shotFilename({ title: long, sn: "1", time: 1, created: Date.UTC(2026, 0, 1), kind: "cover" }, "jpg");
+  assert.match(names.name, /_P00-00-01\.000_C\d{8}-\d{6}-\d{3}_cover\.jpg$/);
+  assert.ok(Array.from(names.folder).length <= 42);
 });
 
 test("age gate is only auto-clicked when Firefox allows audible playback", function () {

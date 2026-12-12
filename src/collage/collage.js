@@ -224,11 +224,15 @@ async function init() {
   if (!shots.length) aside.textContent = "還沒有截圖。請先在播放頁截圖。";
   shots.sort(function (a, b) { return b.created - a.created; }).forEach(function (shot) {
     var img = document.createElement("img");
+    img.loading = "lazy";
+    img.decoding = "async";
     img.src = shot.dataUrl;
     img.alt = shot.title || "截圖";
     img.addEventListener("click", async function () {
       var image = await loadImage(shot.dataUrl);
-      items.push({ type: "image", image: image, x: 40 + items.length * 12, y: 40, w: 320, h: 180 });
+      /* 照截圖原本的比例放進來，非 16:9 的不會被拉扁。 */
+      var ratio = image.naturalWidth && image.naturalHeight ? image.naturalHeight / image.naturalWidth : 9 / 16;
+      items.push({ type: "image", image: image, x: 40 + items.length * 12, y: 40, w: 320, h: Math.round(320 * ratio) });
       selected = items[items.length - 1];
       draw();
     });

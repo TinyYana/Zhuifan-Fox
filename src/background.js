@@ -118,19 +118,33 @@ async function rememberShot(shot) {
     tx.objectStore("shots").put(shot);
     tx.oncomplete = function () { resolve(); };
     tx.onerror = function () { reject(tx.error); };
+    tx.onabort = function () { reject(tx.error || new Error("aborted")); };
   });
-  var all = await listShots();
-  all.sort(function (a, b) { return b.created - a.created; });
-  var extra = all.slice(SHOT_LIMIT);
-  if (extra.length) {
-    await new Promise(function (resolve, reject) {
-      var tx = db.transaction("shots", "readwrite");
-      extra.forEach(function (item) { tx.objectStore("shots").delete(item.id); });
-      tx.oncomplete = function () { resolve(); };
-      tx.onerror = function () { reject(tx.error); };
-    });
-  }
-  return { count: Math.min(all.length, SHOT_LIMIT), trimmed: extra.length };
+  /* 只數張數、只讀 key，不把整個暫存區的圖片讀進記憶體。id 以 Date.now() 開頭，key 順序就是新舊順序。 */
+  return new Promise(function (resolve, reject) {
+    var tx = db.transaction("shots", "readwrite");
+    var store = tx.objectStore("shots");
+    var result = { count: 0, trimmed: 0 };
+    var countReq = store.count();
+    countReq.onsuccess = function () {
+      var total = countReq.result || 0;
+      var extra = Math.max(0, total - SHOT_LIMIT);
+      result.count = total - extra;
+      result.trimmed = extra;
+      if (!extra) return;
+      var cursorReq = store.openKeyCursor();
+      cursorReq.onsuccess = function () {
+        var cursor = cursorReq.result;
+        if (!cursor || extra <= 0) return;
+        store.delete(cursor.primaryKey);
+        extra -= 1;
+        cursor.continue();
+      };
+    };
+    tx.oncomplete = function () { resolve(result); };
+    tx.onerror = function () { reject(tx.error); };
+    tx.onabort = function () { reject(tx.error || new Error("aborted")); };
+  });
 }
 
 function listShots() {
@@ -273,10 +287,11 @@ async function refreshChromeState() {
   await ensureRegistered();
 }
 
+/* 檔名已由 shotFilename 整理過，這裡只擋掉空段、. 與 ..、控制字元，不截斷也不動副檔名。 */
 function downloadPath(filename) {
-  var parts = String(filename || "shot.jpg").split("/").map(function (part) {
-    return AniPlusDecisions.sanitizeFilename(part.replace(/\.[^.]*$/, "")) + (/\.[A-Za-z0-9]{2,4}$/.test(part) ? part.match(/\.[A-Za-z0-9]{2,4}$/)[0] : "");
-  }).filter(Boolean);
+  var parts = String(filename || "shot.jpg").split(/[\\/]+/).map(function (part) {
+    return part.replace(/[\u0000-\u001f\u007f:*?"<>|]+/g, "_").trim();
+  }).filter(function (part) { return part && part !== "." && part !== ".."; });
   if (parts[0] !== "aniplus") parts.unshift("aniplus");
   return parts.join("/");
 }

@@ -547,7 +547,8 @@
      同一集放同一個資料夾，依檔名排序就是播放順序；截圖時間也在檔名裡。 */
   function shotFilename(shot, ext) {
     var item = shot || {};
-    var title = sanitizeFilename(item.title || "未命名作品");
+    /* 作品名最多 40 個字，免得檔名超過檔案系統 255 位元組，或把時間戳記擠掉。 */
+    var title = sanitizeFilename(Array.from(String(item.title || "未命名作品")).slice(0, 40).join(""));
     var sn = String(item.sn || "").replace(/\D+/g, "");
     var folder = title + (sn ? "_" + sn : "");
     var kind = item.kind && item.kind !== "shot" ? "_" + sanitizeFilename(item.kind) : "";
@@ -561,8 +562,9 @@
     function num(v, fallback) { var n = Number(v); return Number.isFinite(n) ? n : fallback; }
     items.sort(function (a, b) {
       if (mode === "capture") return num(a.created, 0) - num(b.created, 0);
-      var snA = num(a.sn, Infinity);
-      var snB = num(b.sn, Infinity);
+      /* 沒有 sn 的排在最後（Number("") 是 0，要先擋掉）。 */
+      var snA = a.sn == null || a.sn === "" ? Infinity : num(a.sn, Infinity);
+      var snB = b.sn == null || b.sn === "" ? Infinity : num(b.sn, Infinity);
       if (snA !== snB) return snA < snB ? -1 : 1;
       var tA = String(a.title || "");
       var tB = String(b.title || "");
