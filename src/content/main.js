@@ -1133,10 +1133,12 @@
         var existing = host.querySelector(".aniplus-ctl[data-aniplus='" + spec[0] + "']");
         if (!existing) return;
         var title = spec[1] + (spec[2] ? keyHint(spec[2]) : "");
-        existing.title = title;
-        existing.setAttribute("aria-label", title);
+        /* 只有真的變了才寫。這裡在 MutationObserver 的回呼裡跑，每次寫 textContent
+           都會換掉文字節點、再觸發一次回呼，無條件寫會無限循環把頁面卡死。 */
+        if (existing.title !== title) existing.title = title;
+        if (existing.getAttribute("aria-label") !== title) existing.setAttribute("aria-label", title);
         var text = existing.querySelector(".vjs-control-text");
-        if (text) text.textContent = title;
+        if (text && text.textContent !== title) text.textContent = title;
       });
       return;
     }
