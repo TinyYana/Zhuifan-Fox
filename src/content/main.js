@@ -17,9 +17,9 @@
      網站在同意後呼叫的 play() 會被拒絕。舊版遇到拒絕就把影片設成 muted 再播，
      第一次手勢才還原，這就是「一開始靜音、之後自己恢復」的來源。
      現在絕不改 muted：Firefox 已允許有聲播放（網站權限，或這頁已有使用者手勢）才代按；
-     否則等使用者第一次在頁面上點擊或按鍵，再替他按同意，網站的 play() 就會有聲。 */
-  var resumePlay = false;
-  var resumeBusy = false;
+     否則等使用者第一次在頁面上點擊或按鍵，再替他按同意，網站的 play() 就會有聲。
+     代按之後不再自己呼叫 video.play()：網站同意後會先載入並播放廣告，擴充功能搶先播放
+     <video> 會打亂它的順序。播放交給網站自己。 */
   var gestureHandler = null;
   var gestureHinted = new WeakSet();
   /* 使用者自己按過分級框（同意或不同意）的那一顆 #adult，之後一律不代按。 */
@@ -391,8 +391,6 @@
     disarmGesture();
     ageClicks.set(age, (ageClicks.get(age) || 0) + 1);
     try { age.click(); } catch (e) { /* 分級按鈕已卸下 */ }
-    resumePlay = true;
-    tryResume(findVideo());
   }
 
   function armGestureAgree(age) {
@@ -423,34 +421,7 @@
   }
 
   function clearResume() {
-    resumePlay = false;
-    resumeBusy = false;
     disarmGesture();
-  }
-
-  function tryResume(video) {
-    if (!resumePlay || !video || resumeBusy) return;
-    if (!video.paused && video.currentTime > 0.25 && !adMedia(video) && video.duration > 60) {
-      resumePlay = false;
-      return;
-    }
-    resumeBusy = true;
-    var pending = video.play();
-    if (!pending || !pending.then) {
-      resumeBusy = false;
-      return;
-    }
-    pending.then(function () {
-      resumeBusy = false;
-      if (!resumePlay) return;
-      if (!video.paused && !adMedia(video) && video.duration > 60) resumePlay = false;
-    }).catch(function (err) {
-      resumeBusy = false;
-      if (!err || err.name !== "NotAllowedError") return;
-      /* 不改成靜音硬播。留在暫停，讓使用者按播放；按下去就是有聲的。 */
-      resumePlay = false;
-      toast("Firefox 擋住了有聲自動播放。按播放鍵即可；想完全自動，請在網址列左側的網站權限把自動播放設為「允許音訊與視訊」。");
-    });
   }
 
   function bindVideo(video) {
@@ -460,17 +431,14 @@
     video.addEventListener("loadedmetadata", function () {
       maybeAutostart(video);
       refreshPlayerChrome();
-      tryResume(video);
     });
     video.addEventListener("durationchange", function () {
       var holder = progressHolder();
       if (holder) delete holder.dataset.aniplusHeat;
-      tryResume(video);
       renderTrajectory();
     });
     video.addEventListener("emptied", function () { refreshPlayerChrome(); });
     maybeAutostart(video);
-    tryResume(video);
   }
 
   function currentSkipSeconds() {
@@ -1351,7 +1319,7 @@
     if (href !== lastHref) {
       lastHref = href;
       navigating = false;
-      /* 換集不沿用上一集的暫時靜音／恢復播放旗標。 */
+      /* 換集時取消還在等手勢的代按。 */
       clearResume();
       clearCountdown();
       var held = progressHolder();
