@@ -147,15 +147,45 @@ async function rememberShot(shot) {
   });
 }
 
-function listShots() {
+function listShots(sn) {
   return idb().then(function (db) {
     return new Promise(function (resolve, reject) {
       var tx = db.transaction("shots", "readonly");
-      var req = tx.objectStore("shots").getAll();
-      req.onsuccess = function () { resolve(req.result || []); };
-      req.onerror = function () { reject(req.error); };
+      var store = tx.objectStore("shots");
+      if (!sn) {
+        var req = store.getAll();
+        req.onsuccess = function () { resolve(req.result || []); };
+        req.onerror = function () { reject(req.error); };
+        return;
+      }
+      /* 只要某一集時用游標一筆筆看，不把全部作品的截圖一次載進記憶體。 */
+      var found = [];
+      var cursor = store.openCursor();
+      cursor.onsuccess = function () {
+        var at = cursor.result;
+        if (!at) { resolve(found); return; }
+        if (String(at.value && at.value.sn || "") === sn) found.push(at.value);
+        at.continue();
+      };
+      cursor.onerror = function () { reject(cursor.error); };
+      tx.onabort = function () { reject(tx.error || new Error("aborted")); };
     });
   });
+}
+
+async function deleteShots(ids) {
+  var list = (Array.isArray(ids) ? ids : []).filter(function (id) { return typeof id === "string" && id; }).slice(0, 1000);
+  if (!list.length) return 0;
+  var db = await idb();
+  await new Promise(function (resolve, reject) {
+    var tx = db.transaction("shots", "readwrite");
+    var store = tx.objectStore("shots");
+    list.forEach(function (id) { store.delete(id); });
+    tx.oncomplete = function () { resolve(); };
+    tx.onerror = function () { reject(tx.error); };
+    tx.onabort = function () { reject(tx.error || new Error("aborted")); };
+  });
+  return list.length;
 }
 
 async function clearShots() {
@@ -366,11 +396,18 @@ browser.contextMenus.onClicked.addListener(function (info) {
 browser.commands.onCommand.addListener(async function (command) {
   var tabs = [];
   if (command === "open-shots") {
+    /* 在播放頁就開關頁內暫存區；其他分頁才開完整暫存區。 */
+    var sn = "";
     try {
       tabs = await browser.tabs.query({ active: true, currentWindow: true });
-      var sn = tabs[0] && tabs[0].url ? AniPlusDecisions.snFromUrl(tabs[0].url) : "";
-      await openShots(sn);
-    } catch (e) { await openShots(""); }
+      var url = tabs[0] && tabs[0].url ? String(tabs[0].url) : "";
+      sn = url ? AniPlusDecisions.snFromUrl(url) : "";
+      if (/^https:\/\/ani\.gamer\.com\.tw\/animeVideo\.php/.test(url)) {
+        await browser.tabs.sendMessage(tabs[0].id, { type: "command", command: command });
+        return;
+      }
+    } catch (e) { /* 播放頁還沒套用功能，退回開完整暫存區 */ }
+    try { await openShots(sn); } catch (e) { /* 略過 */ }
     return;
   }
   try { tabs = await browser.tabs.query({ active: true, currentWindow: true }); }
@@ -402,10 +439,16 @@ browser.runtime.onMessage.addListener(function (message, sender, sendResponse) {
     return true;
   }
   if (type === "list-shots") {
-    listShots().then(function (shots) {
+    /* 頁內暫存區只要目前這一集。 */
+    listShots(message.sn ? String(message.sn) : "").then(function (shots) {
       shots.sort(function (a, b) { return a.created - b.created; });
       sendResponse({ ok: true, shots: shots });
     }).catch(function (e) { sendResponse({ ok: false, error: String(e && e.message || e), shots: [] }); });
+    return true;
+  }
+  if (type === "delete-shots") {
+    deleteShots(message.ids).then(function (count) { sendResponse({ ok: true, count: count }); })
+      .catch(function (e) { sendResponse({ ok: false, error: String(e && e.message || e) }); });
     return true;
   }
   if (type === "clear-shots") {

@@ -68,6 +68,9 @@ test("typing and shortcut conflicts", function () {
   assert.equal(D.isTypingTarget({ tagName: "TEXTAREA", isContentEditable: false }), true);
   assert.equal(D.isTypingTarget({ tagName: "DIV", isContentEditable: true }), true);
   assert.equal(D.isTypingTarget({ tagName: "BUTTON", isContentEditable: false }), false);
+  assert.equal(D.isTypingTarget({ tagName: "INPUT", type: "text", isContentEditable: false }), true);
+  assert.equal(D.isTypingTarget({ tagName: "INPUT", type: "checkbox", isContentEditable: false }), false);
+  assert.equal(D.isTypingTarget({ tagName: "SELECT", isContentEditable: false }), true);
   assert.equal(D.bindingsConflict("KeyG", "KeyG"), true);
   assert.equal(D.bindingsConflict("", "KeyG"), false);
 });
