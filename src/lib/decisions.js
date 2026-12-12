@@ -4,10 +4,23 @@
   if (typeof module === "object" && module.exports) module.exports = api;
   root.AniPlusDecisions = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
-  var SCHEMA = 2;
+  var SCHEMA = 3;
+
+  /* 頁面內快捷鍵。順序也是衝突時的優先序：前面的保留，後面的清空。 */
+  var KEY_FIELDS = [
+    { key: "keyScreenshot", label: "截圖", fallback: "KeyS" },
+    { key: "keyCover", label: "封面", fallback: "Shift+KeyS" },
+    { key: "keyShots", label: "開啟截圖暫存區", fallback: "KeyG" },
+    { key: "keyRecord", label: "錄影開始／停止", fallback: "KeyR" },
+    { key: "keyPip", label: "子母畫面", fallback: "KeyP" },
+    { key: "keyDanmaku", label: "彈幕開關", fallback: "KeyD" },
+    { key: "keySkipOp", label: "跳過片頭", fallback: "KeyO" },
+    { key: "keyNext", label: "下一集", fallback: "KeyN" }
+  ];
+  var MODIFIERS = ["Ctrl", "Alt", "Shift", "Meta"];
 
   function defaults() {
-    return {
+    var out = {
       schemaVersion: SCHEMA,
       enabled: true,
       ageGate: true,
@@ -34,8 +47,6 @@
       trajectory: true,
       screenshotWidth: 1920,
       screenshotHeight: 1080,
-      shotDanmaku: true,
-      shotInfo: true,
       shotAutoDownload: false,
       recordFormat: "webm",
       recordDanmaku: true,
@@ -48,12 +59,10 @@
       watchlist: [],
       blockedUsers: [],
       blockedTexts: [],
-      keyScreenshot: "",
-      keyDanmaku: "",
-      keySkipOp: "",
-      keyNext: "",
       pipDanmaku: true
     };
+    KEY_FIELDS.forEach(function (field) { out[field.key] = field.fallback; });
+    return out;
   }
 
   function clamp(n, min, max, fallback) {
@@ -126,8 +135,6 @@
     base.danmakuEnabled = Boolean(base.danmakuEnabled);
     base.hoverPause = Boolean(base.hoverPause);
     base.trajectory = Boolean(base.trajectory);
-    base.shotDanmaku = Boolean(base.shotDanmaku);
-    base.shotInfo = Boolean(base.shotInfo);
     base.shotAutoDownload = Boolean(base.shotAutoDownload);
     base.recordDanmaku = Boolean(base.recordDanmaku);
     base.recordInfo = Boolean(base.recordInfo);
@@ -152,11 +159,7 @@
     base.jumpPoints = asJumpPoints(base.jumpPoints);
     base.watchlist = asWatchlist(base.watchlist);
     base.danmakuFont = String(base.danmakuFont || "").slice(0, 80);
-    base.keyScreenshot = String(base.keyScreenshot || "");
-    base.keyDanmaku = String(base.keyDanmaku || "");
-    base.keySkipOp = String(base.keySkipOp || "");
-    base.keyNext = String(base.keyNext || "");
-    if (bindingsConflict(base.keyScreenshot, base.keyDanmaku)) base.keyDanmaku = "";
+    migrateBindings(base, src, previousSchema);
     var op = {};
     if (base.opBySeries && typeof base.opBySeries === "object") {
       Object.keys(base.opBySeries).slice(0, 200).forEach(function (name) {
@@ -198,7 +201,78 @@
   }
 
   function bindingsConflict(a, b) {
-    return Boolean(a) && Boolean(b) && String(a) === String(b);
+    var x = normalizeBinding(a);
+    var y = normalizeBinding(b);
+    return Boolean(x) && x === y;
+  }
+
+  /* 綁定寫成 "Shift+KeyS"：修飾鍵固定順序，後面接 event.code。不認得就回空字串。 */
+  function normalizeBinding(value) {
+    var parts = String(value == null ? "" : value).split("+").map(function (part) { return part.trim(); }).filter(Boolean);
+    if (!parts.length) return "";
+    var code = parts.pop();
+    if (/^key[a-z]$/i.test(code)) code = "Key" + code.slice(3).toUpperCase();
+    if (/^[a-z]$/i.test(code)) code = "Key" + code.toUpperCase();
+    if (/^\d$/.test(code)) code = "Digit" + code;
+    if (!/^[A-Za-z][A-Za-z0-9]*$/.test(code)) return "";
+    if (/^(Shift|Control|Alt|Meta|OS)(Left|Right)?$/.test(code)) return "";
+    var mods = {};
+    for (var i = 0; i < parts.length; i++) {
+      var name = parts[i].toLowerCase();
+      if (name === "control") name = "ctrl";
+      if (name === "cmd" || name === "command" || name === "os") name = "meta";
+      var match = MODIFIERS.filter(function (m) { return m.toLowerCase() === name; })[0];
+      if (!match) return "";
+      mods[match] = true;
+    }
+    return MODIFIERS.filter(function (m) { return mods[m]; }).concat([code]).join("+");
+  }
+
+  function bindingFromEvent(event) {
+    if (!event) return "";
+    var code = String(event.code || "");
+    if (!code) return "";
+    var parts = [];
+    if (event.ctrlKey) parts.push("Ctrl");
+    if (event.altKey) parts.push("Alt");
+    if (event.shiftKey) parts.push("Shift");
+    if (event.metaKey) parts.push("Meta");
+    return normalizeBinding(parts.concat([code]).join("+"));
+  }
+
+  /* 給人看的寫法：KeyS → S，Shift+KeyS → Shift+S，Digit1 → 1。 */
+  function bindingLabel(value) {
+    var binding = normalizeBinding(value);
+    if (!binding) return "";
+    return binding.split("+").map(function (part) {
+      if (/^Key[A-Z]$/.test(part)) return part.slice(3);
+      if (/^Digit\d$/.test(part)) return part.slice(5);
+      if (/^Numpad\d$/.test(part)) return "數字鍵盤 " + part.slice(6);
+      return part;
+    }).join("+");
+  }
+
+  function migrateBindings(base, src, previousSchema) {
+    var taken = {};
+    /* 先保留使用者自己設過的鍵（第 3 版以前的空白代表「沒設」，不是「刻意清空」）。 */
+    KEY_FIELDS.forEach(function (field) {
+      var given = Object.prototype.hasOwnProperty.call(src, field.key) ? normalizeBinding(src[field.key]) : null;
+      if (given) {
+        if (taken[given]) given = "";
+        else taken[given] = true;
+      }
+      base[field.key] = given;
+    });
+    KEY_FIELDS.forEach(function (field) {
+      if (base[field.key]) return;
+      var explicitBlank = base[field.key] === "" && previousSchema >= 3 && Object.prototype.hasOwnProperty.call(src, field.key) && !String(src[field.key] || "").trim();
+      if (explicitBlank || taken[field.fallback]) {
+        base[field.key] = "";
+        return;
+      }
+      base[field.key] = field.fallback;
+      taken[field.fallback] = true;
+    });
   }
 
   function isTypingTarget(el) {
@@ -438,7 +512,83 @@
   }
 
   function sanitizeFilename(name) {
-    return String(name || "aniplus").replace(/[\\/:*?"<>|]+/g, "_").replace(/\s+/g, "_").slice(0, 80) || "aniplus";
+    var clean = String(name || "")
+      .replace(/[\u0000-\u001f\u007f]+/g, "")
+      .replace(/[\\/:*?"<>|]+/g, "_")
+      .replace(/\s+/g, "_")
+      .slice(0, 80)
+      .replace(/^[._]+|[._]+$/g, "");
+    return clean || "aniplus";
+  }
+
+  function pad(n, width) {
+    var text = String(Math.max(0, Math.floor(n)));
+    while (text.length < width) text = "0" + text;
+    return text;
+  }
+
+  /* 播放位置：固定寬度 HH-MM-SS.mmm，名稱照字母排序就等於照播放時間排序。 */
+  function playStamp(seconds) {
+    var ms = Math.max(0, Math.round((Number(seconds) || 0) * 1000));
+    var h = Math.floor(ms / 3600000);
+    var m = Math.floor((ms % 3600000) / 60000);
+    var s = Math.floor((ms % 60000) / 1000);
+    return pad(h, 2) + "-" + pad(m, 2) + "-" + pad(s, 2) + "." + pad(ms % 1000, 3);
+  }
+
+  /* 截圖當下的本地時間：YYYYMMDD-HHMMSS-mmm。 */
+  function captureStamp(epochMs) {
+    var d = new Date(Number(epochMs) || 0);
+    return pad(d.getFullYear(), 4) + pad(d.getMonth() + 1, 2) + pad(d.getDate(), 2) + "-" +
+      pad(d.getHours(), 2) + pad(d.getMinutes(), 2) + pad(d.getSeconds(), 2) + "-" + pad(d.getMilliseconds(), 3);
+  }
+
+  /* 下載路徑：aniplus/<作品>_<sn>/<作品>_P<播放位置>_C<截圖時間>[_kind].<ext>
+     同一集放同一個資料夾，依檔名排序就是播放順序；截圖時間也在檔名裡。 */
+  function shotFilename(shot, ext) {
+    var item = shot || {};
+    var title = sanitizeFilename(item.title || "未命名作品");
+    var sn = String(item.sn || "").replace(/\D+/g, "");
+    var folder = title + (sn ? "_" + sn : "");
+    var kind = item.kind && item.kind !== "shot" ? "_" + sanitizeFilename(item.kind) : "";
+    var name = title + "_P" + playStamp(item.time) + "_C" + captureStamp(item.created) + kind + "." + (ext || "jpg");
+    return { folder: folder, name: name, path: "aniplus/" + folder + "/" + name };
+  }
+
+  /* 暫存區排序。play：同一集（依 sn）內照播放位置；capture：照截圖時間。 */
+  function sortShots(list, mode) {
+    var items = Array.isArray(list) ? list.slice() : [];
+    function num(v, fallback) { var n = Number(v); return Number.isFinite(n) ? n : fallback; }
+    items.sort(function (a, b) {
+      if (mode === "capture") return num(a.created, 0) - num(b.created, 0);
+      var snA = num(a.sn, Infinity);
+      var snB = num(b.sn, Infinity);
+      if (snA !== snB) return snA < snB ? -1 : 1;
+      var tA = String(a.title || "");
+      var tB = String(b.title || "");
+      if (snA === Infinity && tA !== tB) return tA < tB ? -1 : 1;
+      var diff = num(a.time, 0) - num(b.time, 0);
+      if (diff) return diff;
+      return num(a.created, 0) - num(b.created, 0);
+    });
+    return items;
+  }
+
+  /* 截圖只取影片畫面：照影片原始比例，不放大，超過上限就等比縮小。 */
+  function frameSize(videoWidth, videoHeight, maxWidth, maxHeight) {
+    var w = Number(videoWidth) || 0;
+    var h = Number(videoHeight) || 0;
+    if (w <= 0 || h <= 0) return { width: 0, height: 0 };
+    var scale = Math.min(1, (Number(maxWidth) || w) / w, (Number(maxHeight) || h) / h);
+    return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
+  }
+
+  /* 分級自動同意只在 Firefox 允許有聲播放時才代按。否則網站的 play() 會被擋，
+     舊版會改成靜音播放，這就是「一開始靜音」的來源。 */
+  function ageGateAction(state) {
+    if (!shouldClickAgeGate(state)) return "none";
+    if (state.audibleAllowed) return "click";
+    return "wait-gesture";
   }
 
   function snFromUrl(url) {
@@ -463,7 +613,17 @@
     migrate: migrate,
     splitStorage: splitStorage,
     jsonSize: jsonSize,
+    KEY_FIELDS: KEY_FIELDS,
     bindingsConflict: bindingsConflict,
+    normalizeBinding: normalizeBinding,
+    bindingFromEvent: bindingFromEvent,
+    bindingLabel: bindingLabel,
+    ageGateAction: ageGateAction,
+    playStamp: playStamp,
+    captureStamp: captureStamp,
+    shotFilename: shotFilename,
+    sortShots: sortShots,
+    frameSize: frameSize,
     isTypingTarget: isTypingTarget,
     shouldClickAgeGate: shouldClickAgeGate,
     shouldClickSkipAd: shouldClickSkipAd,

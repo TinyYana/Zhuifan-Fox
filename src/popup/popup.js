@@ -153,12 +153,23 @@ async function render() {
   var options = el("button", "快捷鍵與完整設定");
   options.addEventListener("click", function () { browser.runtime.openOptionsPage(); });
   app.appendChild(options);
+  var shots = el("button", "截圖暫存區");
+  shots.addEventListener("click", function () {
+    browser.runtime.sendMessage({ type: "open-shots" }).catch(function () {
+      browser.tabs.create({ url: browser.runtime.getURL("src/shots/shots.html") });
+    });
+    window.close();
+  });
+  app.appendChild(shots);
   var collage = el("button", "圖像融合");
   collage.addEventListener("click", function () {
     browser.tabs.create({ url: browser.runtime.getURL("src/collage/collage.html") });
   });
   app.appendChild(collage);
-  app.appendChild(el("p", "捷徑可在 Firefox 的附加元件捷徑裡改。頁面內快捷鍵若設成同一顆，彈幕鍵會被清掉。"));
+  var keyLine = D.KEY_FIELDS.filter(function (field) { return settings[field.key]; }).map(function (field) {
+    return field.label + " " + D.bindingLabel(settings[field.key]);
+  }).join("、");
+  app.appendChild(el("p", keyLine ? "播放頁快捷鍵：" + keyLine + "。可在完整設定裡改。" : "播放頁快捷鍵都沒設定，可在完整設定裡加。"));
 }
 
 render();

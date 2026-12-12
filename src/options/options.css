@@ -48,3 +48,5 @@ button {
   font: inherit;
 }
 .note { color: var(--muted); }
+.key-capture { cursor: pointer; caret-color: transparent; }
+.key-capture:focus { outline: 2px solid #3d8bfd; outline-offset: 1px; }

@@ -13,15 +13,15 @@
   var navigating = false;
   var ageClicks = new WeakMap();
   var adClicked = new WeakSet();
-  /* 內容腳本的 click() 沒有使用者手勢。分級 promise resolve 之後網站才 play()，
-     Firefox 會以 NotAllowedError 拒絕。暫時靜音時網站會把 ANIME_mute 寫成 true，
-     所以必須立刻還原儲存值，並在第一次真正的使用者手勢時恢復聲音。 */
+  /* 分級自動同意：內容腳本的 click() 沒有使用者手勢。Firefox 預設封鎖有聲自動播放，
+     網站在同意後呼叫的 play() 會被拒絕。舊版遇到拒絕就把影片設成 muted 再播，
+     第一次手勢才還原，這就是「一開始靜音、之後自己恢復」的來源。
+     現在絕不改 muted：Firefox 已允許有聲播放（網站權限，或這頁已有使用者手勢）才代按；
+     否則等使用者第一次在頁面上點擊或按鍵，再替他按同意，網站的 play() 就會有聲。 */
   var resumePlay = false;
   var resumeBusy = false;
-  var muteSnap = null;
-  var unmuteArmed = false;
-  var unmuteHandler = null;
-  var storageGuard = null;
+  var gestureHandler = null;
+  var gestureHinted = new WeakSet();
   var boundVideos = new WeakSet();
   var record = null;
   var countdownTimer = 0;
@@ -244,12 +244,11 @@
     /* 網站是在按鈕進 DOM 之後才寫 onclick。還沒寫上就點，兩次額度會先用完。 */
     var wired = age && typeof age.onclick === "function";
     var tries = wired ? (ageClicks.get(age) || 0) : 0;
-    if (wired && D.shouldClickAgeGate({ enabled: settings.ageGate, gateVisible: true, attempts: tries })) {
-      ageClicks.set(age, tries + 1);
-      try { age.click(); } catch (e) { /* 分級按鈕已卸下 */ }
-      resumePlay = true;
-      tryResume(findVideo());
-    }
+    var action = wired
+      ? D.ageGateAction({ enabled: settings.ageGate, gateVisible: gateVisible(age), attempts: tries, audibleAllowed: audibleAllowed() })
+      : "none";
+    if (action === "click") clickAgeGate(age);
+    else if (action === "wait-gesture") armGestureAgree(age);
     var skip = findSkipButton();
     if (skip && D.shouldClickSkipAd(skipState(skip))) {
       adClicked.add(skip);
@@ -345,32 +344,11 @@
     return false;
   }
 
-  function readSiteMuteStorage() {
+  function audibleAllowed() {
+    /* 有過使用者手勢（sticky activation）或網站權限設成允許音訊與視訊，play() 就能有聲。 */
     try {
-      return {
-        mute: localStorage.getItem("ANIME_mute"),
-        volume: localStorage.getItem("ANIME_volume")
-      };
-    } catch (e) {
-      return { mute: null, volume: null };
-    }
-  }
-
-  function writeSiteMuteStorage(snap) {
-    if (!snap) return;
-    try {
-      if (snap.mute == null) localStorage.removeItem("ANIME_mute");
-      else localStorage.setItem("ANIME_mute", snap.mute);
-      if (snap.volume == null) localStorage.removeItem("ANIME_volume");
-      else localStorage.setItem("ANIME_volume", snap.volume);
-    } catch (e) { /* 無痕可能封鎖 */ }
-  }
-
-  function siteWantedMuted(snap) {
-    return Boolean(snap && snap.mute === "true");
-  }
-
-  function autoplayAllowed() {
+      if (navigator.userActivation && navigator.userActivation.hasBeenActive) return true;
+    } catch (e) { /* 舊版沒有 userActivation */ }
     try {
       if (typeof navigator.getAutoplayPolicy === "function") {
         return navigator.getAutoplayPolicy("mediaelement") === "allowed";
@@ -379,72 +357,56 @@
     return false;
   }
 
-  function stopStorageGuard() {
-    if (!storageGuard) return;
-    try { storageGuard(); } catch (e) { /* 已卸下 */ }
-    storageGuard = null;
+  function gateVisible(button) {
+    if (!button || !button.isConnected) return false;
+    var rect = button.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
   }
 
-  function startStorageGuard(video, snap) {
-    stopStorageGuard();
-    function keep() { writeSiteMuteStorage(snap); }
-    /* 網站在 volumechange 與 canplay 都會寫 ANIME_mute。 */
-    video.addEventListener("volumechange", keep);
-    video.addEventListener("canplay", keep);
-    storageGuard = function () {
-      video.removeEventListener("volumechange", keep);
-      video.removeEventListener("canplay", keep);
-    };
-    keep();
+  function disarmGesture() {
+    if (!gestureHandler) return;
+    window.removeEventListener("click", gestureHandler, true);
+    window.removeEventListener("keydown", gestureHandler, true);
+    gestureHandler = null;
   }
 
-  function disarmUnmute() {
-    if (!unmuteHandler) {
-      unmuteArmed = false;
-      return;
+  function clickAgeGate(age) {
+    disarmGesture();
+    ageClicks.set(age, (ageClicks.get(age) || 0) + 1);
+    try { age.click(); } catch (e) { /* 分級按鈕已卸下 */ }
+    resumePlay = true;
+    tryResume(findVideo());
+  }
+
+  function armGestureAgree(age) {
+    if (!gestureHinted.has(age)) {
+      gestureHinted.add(age);
+      toast("Firefox 擋住了有聲自動播放，所以先不代按分級同意。點一下頁面或按任一鍵就會替你同意並有聲播放。");
     }
-    document.removeEventListener("pointerdown", unmuteHandler, true);
-    document.removeEventListener("keydown", unmuteHandler, true);
-    document.removeEventListener("touchstart", unmuteHandler, true);
-    unmuteHandler = null;
-    unmuteArmed = false;
-  }
-
-  function armUnmute(video, snap) {
-    if (unmuteArmed || siteWantedMuted(snap)) return;
-    disarmUnmute();
-    unmuteArmed = true;
-    function onActivate(event) {
+    if (gestureHandler) return;
+    gestureHandler = function (event) {
       if (!event || !event.isTrusted) return;
-      disarmUnmute();
-      stopStorageGuard();
-      try {
-        if (snap && snap.volume != null) {
-          var vol = Number(snap.volume);
-          if (Number.isFinite(vol)) video.volume = vol;
-        }
-        video.muted = siteWantedMuted(snap);
-      } catch (e) { /* 播放器已被換掉 */ }
-      writeSiteMuteStorage(snap);
-      if (video.paused) {
-        var pending = video.play();
-        if (pending && pending.catch) pending.catch(function () {});
-      }
-      muteSnap = null;
-    }
-    unmuteHandler = onActivate;
-    /* 不用 once：非 trusted 事件也會觸發 listener，once 會先拆掉。trusted 時再自行卸下。 */
-    document.addEventListener("pointerdown", onActivate, { capture: true, passive: true });
-    document.addEventListener("keydown", onActivate, { capture: true, passive: true });
-    document.addEventListener("touchstart", onActivate, { capture: true, passive: true });
+      if (event.type === "keydown" && /^(Shift|Control|Alt|Meta|OS)(Left|Right)?$|^Escape$/.test(event.code || "")) return;
+      var target = event.target;
+      disarmGesture();
+      /* 使用者自己按了分級框上的按鈕（同意或不同意），就照他的選擇，不再代按。 */
+      if (target && target.closest && target.closest("#adult, #not-adult, .choose-btn-agree, .choose-btn-disagree")) return;
+      setTimeout(function () {
+        if (!alive() || !settings.enabled || !settings.ageGate) return;
+        var gate = findAge();
+        if (!gate || !gateVisible(gate) || typeof gate.onclick !== "function") return;
+        if (!D.shouldClickAgeGate({ enabled: true, gateVisible: true, attempts: ageClicks.get(gate) || 0 })) return;
+        clickAgeGate(gate);
+      }, 60);
+    };
+    window.addEventListener("click", gestureHandler, true);
+    window.addEventListener("keydown", gestureHandler, true);
   }
 
   function clearResume() {
     resumePlay = false;
     resumeBusy = false;
-    stopStorageGuard();
-    disarmUnmute();
-    muteSnap = null;
+    disarmGesture();
   }
 
   function tryResume(video) {
@@ -452,10 +414,6 @@
     if (!video.paused && video.currentTime > 0.25 && !adMedia(video) && video.duration > 60) {
       resumePlay = false;
       return;
-    }
-    if (autoplayAllowed() && video.muted && muteSnap && !siteWantedMuted(muteSnap)) {
-      try { video.muted = false; } catch (e) { /* 略過 */ }
-      writeSiteMuteStorage(muteSnap);
     }
     resumeBusy = true;
     var pending = video.play();
@@ -468,46 +426,11 @@
       if (!resumePlay) return;
       if (!video.paused && !adMedia(video) && video.duration > 60) resumePlay = false;
     }).catch(function (err) {
-      if (!resumePlay || !err || err.name !== "NotAllowedError") {
-        resumeBusy = false;
-        return;
-      }
-      /* 政策已允許有聲播放時，絕不要改 muted；只再試 play。 */
-      if (autoplayAllowed()) {
-        resumeBusy = false;
-        return;
-      }
-      if (!muteSnap) muteSnap = readSiteMuteStorage();
-      if (video.muted && siteWantedMuted(muteSnap)) {
-        resumeBusy = false;
-        resumePlay = false;
-        return;
-      }
-      startStorageGuard(video, muteSnap);
-      try { video.muted = true; } catch (e) {
-        resumeBusy = false;
-        return;
-      }
-      writeSiteMuteStorage(muteSnap);
-      var again = video.play();
-      if (!again || !again.then) {
-        resumeBusy = false;
-        resumePlay = false;
-        armUnmute(video, muteSnap);
-        return;
-      }
-      again.then(function () {
-        writeSiteMuteStorage(muteSnap);
-        resumeBusy = false;
-        resumePlay = false;
-        armUnmute(video, muteSnap);
-      }).catch(function () {
-        stopStorageGuard();
-        writeSiteMuteStorage(muteSnap);
-        try { video.muted = siteWantedMuted(muteSnap); } catch (e2) { /* 略過 */ }
-        resumeBusy = false;
-        resumePlay = false;
-      });
+      resumeBusy = false;
+      if (!err || err.name !== "NotAllowedError") return;
+      /* 不改成靜音硬播。留在暫停，讓使用者按播放；按下去就是有聲的。 */
+      resumePlay = false;
+      toast("Firefox 擋住了有聲自動播放。按播放鍵即可；想完全自動，請在網址列左側的網站權限把自動播放設為「允許音訊與視訊」。");
     });
   }
 
@@ -615,65 +538,91 @@
     ctx.restore();
   }
 
-  function drawFrame(video, includeDanmaku, includeInfo, withShadow) {
+  /* 截圖只畫 <video> 本身的畫面：不疊彈幕、不加作品名與時間，也不會帶到播放器介面。
+     照影片原始比例輸出，不放大；超過設定的上限才等比縮小。 */
+  function drawVideoFrame(video) {
+    var size = D.frameSize(video.videoWidth, video.videoHeight, settings.screenshotWidth, settings.screenshotHeight);
     var canvas = document.createElement("canvas");
-    var width = settings.screenshotWidth;
-    var height = settings.screenshotHeight;
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = size.width;
+    canvas.height = size.height;
     var ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#000";
-    ctx.fillRect(0, 0, width, height);
-    ctx.drawImage(video, 0, 0, width, height);
+    ctx.drawImage(video, 0, 0, size.width, size.height);
     ctx.getImageData(0, 0, 1, 1);
-    if (includeDanmaku) paintDanmaku(ctx, video, withShadow);
-    if (includeInfo) paintInfo(ctx, seriesKey(), D.formatTime(video.currentTime || 0));
     return canvas;
   }
 
-  function filename(kind, ext) {
-    var sn = D.snFromUrl(location.href) || "sn";
-    return D.sanitizeFilename(seriesKey()) + "_" + sn + "_" + D.formatTime(findVideo() ? findVideo().currentTime : 0).replace(/:/g, "-") + (kind ? ("_" + kind) : "") + "." + ext;
-  }
-
-  async function storeAndDownload(canvas, kind, auto) {
-    var dataUrl = canvas.toDataURL("image/jpeg", 0.86);
-    var shot = {
-      id: Date.now() + "-" + Math.random().toString(16).slice(2),
-      created: Date.now(),
+  function mediaName(kind, ext, at) {
+    var video = findVideo();
+    return D.shotFilename({
       title: seriesKey(),
       sn: D.snFromUrl(location.href),
-      time: findVideo() ? findVideo().currentTime : 0,
-      href: location.href,
-      kind: kind,
-      dataUrl: dataUrl
-    };
-    try { await browser.runtime.sendMessage({ type: "save-shot", shot: shot }); }
-    catch (e) { toast("預覽存不起來，仍會嘗試下載"); }
-    renderThumbs();
-    if (auto || settings.shotAutoDownload) {
-      var result = { ok: false };
-      try { result = await browser.runtime.sendMessage({ type: "download", filename: filename(kind, "jpg"), dataUrl: dataUrl }); }
-      catch (e) { result = { ok: false }; }
-      if (!result || !result.ok) {
-        var link = document.createElement("a");
-        link.href = dataUrl;
-        link.download = filename(kind, "jpg");
-        link.click();
-      }
-    }
-    toast(kind === "cover" ? "已擷取封面" : "已截圖");
+      time: at != null ? at : (video ? video.currentTime : 0),
+      created: Date.now(),
+      kind: kind
+    }, ext);
+  }
+
+  async function sendDownload(names, url, blob) {
+    var result = { ok: false };
+    try { result = await browser.runtime.sendMessage({ type: "download", filename: names.path, dataUrl: url }); }
+    catch (e) { result = { ok: false }; }
+    if (result && result.ok) return true;
+    var link = document.createElement("a");
+    link.href = blob ? URL.createObjectURL(blob) : url;
+    link.download = names.name;
+    link.click();
+    return false;
+  }
+
+  function keyHint(field) {
+    var label = D.bindingLabel(settings[field]);
+    return label ? "（" + label + "）" : "";
+  }
+
+  function openShots() {
+    browser.runtime.sendMessage({ type: "open-shots", sn: D.snFromUrl(location.href) }).catch(function () {
+      toast("打不開暫存區，請重新整理播放頁");
+    });
   }
 
   async function capture(kind) {
     var video = findVideo();
     if (!video || !video.videoWidth) { toast("影片還沒準備好"); return; }
+    /* 按下的那一刻就記下播放位置與截圖時間，之後的非同步不影響檔名。 */
+    var shot = {
+      id: Date.now() + "-" + Math.random().toString(16).slice(2),
+      created: Date.now(),
+      title: seriesKey(),
+      sn: D.snFromUrl(location.href),
+      time: video.currentTime || 0,
+      href: location.href,
+      kind: kind || "shot"
+    };
+    var canvas;
     try {
-      var canvas = drawFrame(video, kind !== "cover" && settings.shotDanmaku, kind !== "cover" && settings.shotInfo, false);
-      await storeAndDownload(canvas, kind || "shot", true);
+      canvas = drawVideoFrame(video);
+      shot.dataUrl = canvas.toDataURL("image/jpeg", 0.92);
     } catch (e) {
       toast("讀不到畫面。影片若是跨網域且沒有開放 CORS，瀏覽器會擋住截圖。");
+      return;
     }
+    shot.width = canvas.width;
+    shot.height = canvas.height;
+    var names = D.shotFilename(shot, "jpg");
+    var saved = { ok: false };
+    try { saved = await browser.runtime.sendMessage({ type: "save-shot", shot: shot }); }
+    catch (e) { saved = { ok: false }; }
+    if (!saved || !saved.ok) {
+      /* 暫存失敗時不要讓這張不見，改成直接下載。 */
+      await sendDownload(names, shot.dataUrl);
+      toast("暫存區寫不進去，這張已改為直接下載");
+      return;
+    }
+    if (settings.shotAutoDownload) await sendDownload(names, shot.dataUrl);
+    var where = "（" + D.formatTime(shot.time) + "）";
+    var tail = saved.trimmed ? "。暫存區已滿，移除了最舊的 " + saved.trimmed + " 張" : "";
+    var open = settings.keyShots ? "，按 " + D.bindingLabel(settings.keyShots) + " 開暫存區" : "";
+    toast((kind === "cover" ? "已暫存封面" : "已暫存截圖") + where + "，共 " + saved.count + " 張" + open + tail);
   }
 
   function stopRecord(silent) {
@@ -692,15 +641,7 @@
     var gif = GIF.encode(current.frames, current.width, current.height, Math.round(100 / current.fps));
     var blob = new Blob([gif], { type: "image/gif" });
     var dataUrl = await blobToDataUrl(blob);
-    var sent = { ok: false };
-    try { sent = await browser.runtime.sendMessage({ type: "download", filename: filename("rec", "gif"), dataUrl: dataUrl }); }
-    catch (e) { sent = { ok: false }; }
-    if (!sent || !sent.ok) {
-      var link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = filename("rec", "gif");
-      link.click();
-    }
+    await sendDownload(mediaName("rec", "gif", current.startTime), dataUrl, blob);
     toast("GIF 已輸出");
   }
 
@@ -734,6 +675,10 @@
       if (format === "mp4" && mime.indexOf("mp4") < 0) toast("這個 Firefox 不能直接錄 MP4，已改存 WebM。");
       record = { mode: "media", mime: mime, started: Date.now(), closed: false };
     }
+    var startTime = video.currentTime || 0;
+    record.startTime = startTime;
+    record.button = document.querySelector(".aniplus-ctl[data-aniplus='record']");
+    if (record.button) record.button.classList.add("is-on");
     var width = format === "gif" ? 480 : Math.min(1280, settings.screenshotWidth);
     var height = format === "gif" ? 270 : Math.round(width * 9 / 16);
     var canvas = document.createElement("canvas");
@@ -769,6 +714,7 @@
       sample();
       stream = canvas.captureStream(settings.recordFps);
     } catch (e) {
+      if (record.button) record.button.classList.remove("is-on");
       record = null;
       toast("無法建立錄影串流");
       return;
@@ -781,6 +727,7 @@
     var recorder;
     try { recorder = new MediaRecorder(stream, { mimeType: record.mime }); }
     catch (e) {
+      if (record.button) record.button.classList.remove("is-on");
       record = null;
       toast("無法開始錄影");
       return;
@@ -790,15 +737,7 @@
       var blob = new Blob(chunks, { type: record && record.mime ? record.mime : recorder.mimeType });
       var ext = /mp4/.test(blob.type) ? "mp4" : "webm";
       var dataUrl = await blobToDataUrl(blob);
-      var sent = { ok: false };
-      try { sent = await browser.runtime.sendMessage({ type: "download", filename: filename("rec", ext), dataUrl: dataUrl }); }
-      catch (e) { sent = { ok: false }; }
-      if (!sent || !sent.ok) {
-        var link = document.createElement("a");
-        link.href = URL.createObjectURL(blob);
-        link.download = filename("rec", ext);
-        link.click();
-      }
+      await sendDownload(mediaName("rec", ext, startTime), dataUrl, blob);
       if (tainted) toast("畫面有跨網域限制，錄影可能是黑畫面。檔案已輸出。");
       else toast("錄影已輸出");
     };
@@ -977,28 +916,6 @@
     });
   }
 
-  async function renderThumbs() {
-    var mount = document.getElementById("aniplus-thumbs");
-    if (!mount || !alive()) return;
-    mount.textContent = "";
-    var response = { shots: [] };
-    try { response = await browser.runtime.sendMessage({ type: "list-shots" }); }
-    catch (e) { return; }
-    var shots = (response && response.shots ? response.shots : []).filter(function (shot) {
-      return !shot.sn || shot.sn === D.snFromUrl(location.href);
-    }).slice(-8);
-    shots.forEach(function (shot) {
-      var img = document.createElement("img");
-      img.src = shot.dataUrl;
-      img.alt = shot.kind || "截圖";
-      img.addEventListener("click", function () {
-        if (shot.href && shot.href !== location.href) location.assign(shot.href);
-        else if (Number.isFinite(shot.time)) seekTo(shot.time);
-      });
-      mount.appendChild(img);
-    });
-  }
-
   function showDanmakuMenu(x, y, info, node) {
     var old = document.getElementById("aniplus-menu");
     if (old) old.remove();
@@ -1068,32 +985,62 @@
     showDanmakuMenu(event.clientX, event.clientY, nodeInfo(node), node);
   }
 
+  function toggleRecord() {
+    if (record) stopRecord(false);
+    else startRecord();
+  }
+
+  function goNextNow() {
+    var next = D.pickNextEpisode(collectEpisodes(), D.snFromUrl(location.href));
+    if (next) goNext(next);
+    else toast("找不到下一集");
+  }
+
+  /* 頁面內快捷鍵與附加元件捷徑共用同一組動作。 */
+  var ACTIONS = {
+    keyScreenshot: function () { capture("shot"); },
+    keyCover: function () { capture("cover"); },
+    keyShots: openShots,
+    keyRecord: toggleRecord,
+    keyPip: openPip,
+    keyDanmaku: toggleDanmaku,
+    keySkipOp: skipOp,
+    keyNext: goNextNow
+  };
+
+  var COMMANDS = {
+    "screenshot": "keyScreenshot",
+    "cover": "keyCover",
+    "open-shots": "keyShots",
+    "record": "keyRecord",
+    "toggle-danmaku": "keyDanmaku",
+    "skip-op": "keySkipOp",
+    "next-episode": "keyNext"
+  };
+
   function onKeyDown(event) {
-    if (!settings.enabled || !isWatch() || event.repeat) return;
+    if (!settings.enabled || !isWatch() || event.repeat || event.isComposing) return;
     if (D.isTypingTarget(event.target)) return;
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
-    var code = event.code || "";
-    if (code && code === settings.keyScreenshot && code === settings.keyDanmaku) return;
-    if (code && code === settings.keyScreenshot) { event.preventDefault(); capture("shot"); }
-    else if (code && code === settings.keyDanmaku) { event.preventDefault(); toggleDanmaku(); }
-    else if (code && code === settings.keySkipOp) { event.preventDefault(); skipOp(); }
-    else if (code && code === settings.keyNext) {
-      event.preventDefault();
-      var next = D.pickNextEpisode(collectEpisodes(), D.snFromUrl(location.href));
-      if (next) goNext(next);
-      else toast("找不到下一集");
+    var binding = D.bindingFromEvent(event);
+    if (!binding) return;
+    for (var i = 0; i < D.KEY_FIELDS.length; i++) {
+      var field = D.KEY_FIELDS[i].key;
+      if (settings[field] && settings[field] === binding) {
+        /* 窗口捕獲階段先攔下，網站播放器不會再拿同一顆鍵做別的事。 */
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        ACTIONS[field]();
+        return;
+      }
     }
   }
 
   function onCommand(command) {
-    if (command === "screenshot") capture("shot");
-    else if (command === "toggle-danmaku") toggleDanmaku();
-    else if (command === "skip-op") skipOp();
-    else if (command === "next-episode") {
-      var next = D.pickNextEpisode(collectEpisodes(), D.snFromUrl(location.href));
-      if (next) goNext(next);
-      else toast("找不到下一集");
-    }
+    if (!settings.enabled) return;
+    var field = COMMANDS[command];
+    if (!field) return;
+    if (!isWatch() && field !== "keyShots") { toast("請在播放頁使用"); return; }
+    ACTIONS[field]();
   }
 
   function ensureHost() {
@@ -1182,28 +1129,36 @@
     var host = activeControlHost();
     if (!host) return;
     stale.forEach(function (el) { if (!host.contains(el)) el.remove(); });
-    if (host.querySelector(".aniplus-ctl")) return;
     var specs = [
-      ["shot", "截圖", function () { capture("shot"); }],
-      ["cover", "封面", function () { capture("cover"); }],
-      ["record", "錄影", function (el) {
-        if (record) stopRecord(false);
-        else startRecord();
-        el.classList.toggle("is-on", Boolean(record));
-        if (record) record.button = el;
-      }],
-      ["pip", "子母畫面", openPip],
-      ["op", "跳過片頭", skipOp],
-      ["jump", "時間跳躍", function (el) { openJumpMenu(el); }],
-      ["qr", "QR Code", openQr]
+      ["shot", "截圖", "keyScreenshot", function () { capture("shot"); }],
+      ["cover", "封面", "keyCover", function () { capture("cover"); }],
+      ["shots", "截圖暫存區", "keyShots", openShots],
+      ["record", "錄影", "keyRecord", toggleRecord],
+      ["pip", "子母畫面", "keyPip", openPip],
+      ["op", "跳過片頭", "keySkipOp", skipOp],
+      ["jump", "時間跳躍", "", function (el) { openJumpMenu(el); }],
+      ["qr", "QR Code", "", openQr]
     ];
+    if (host.querySelector(".aniplus-ctl")) {
+      /* 設定變了只更新提示文字，不重建按鈕。 */
+      specs.forEach(function (spec) {
+        var existing = host.querySelector(".aniplus-ctl[data-aniplus='" + spec[0] + "']");
+        if (!existing) return;
+        var title = spec[1] + (spec[2] ? keyHint(spec[2]) : "");
+        existing.title = title;
+        existing.setAttribute("aria-label", title);
+        var text = existing.querySelector(".vjs-control-text");
+        if (text) text.textContent = title;
+      });
+      return;
+    }
     var fs = host.querySelector(".vjs-fullscreen-control");
     var reversed = false;
     try { reversed = getComputedStyle(host).flexDirection.indexOf("reverse") >= 0; } catch (e) { reversed = false; }
     /* row-reverse 時全螢幕是第一個子節點、視覺上在最右。插在它下一個之前，按鈕就緊貼在全螢幕左邊。 */
     var ref = fs ? (reversed ? fs.nextSibling : fs) : null;
     specs.forEach(function (spec) {
-      var el = ctrlButton(spec[0], spec[1], spec[2]);
+      var el = ctrlButton(spec[0], spec[1] + (spec[2] ? keyHint(spec[2]) : ""), spec[3]);
       if (fs) host.insertBefore(el, ref);
       else host.appendChild(el);
     });
@@ -1435,7 +1390,7 @@
     return;
   }
 
-  document.addEventListener("keydown", onKeyDown, true);
+  window.addEventListener("keydown", onKeyDown, true);
   document.addEventListener("contextmenu", onContextMenu, true);
   document.addEventListener("fullscreenchange", placeHost);
   window.addEventListener("popstate", scheduleRefresh);

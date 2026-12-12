@@ -21,7 +21,11 @@ const server = http.createServer(function (req, res) {
 
 await new Promise(function (resolve) { server.listen(0, "127.0.0.1", resolve); });
 const port = server.address().port;
-const browser = await firefox.launch({ headless: true });
+/* 分級只在 Firefox 允許有聲播放時才代按，所以這裡把自動播放設成「允許音訊與視訊」。 */
+const browser = await firefox.launch({
+  headless: true,
+  firefoxUserPrefs: { "media.autoplay.default": 0, "dom.media.autoplay-policy-detection.enabled": true }
+});
 const page = await browser.newPage();
 await page.addInitScript(function () {
   var memory = { sync: {}, local: {} };
@@ -69,7 +73,9 @@ try {
   const titles = await page.locator(".aniplus-ctl").evaluateAll(function (nodes) {
     return nodes.map(function (node) { return node.getAttribute("title"); });
   });
-  if (titles.indexOf("截圖") < 0 || titles.indexOf("跳過片頭") < 0) throw new Error("titles " + titles.join(","));
+  /* 標題後面可能帶快捷鍵，例如「截圖（S）」。 */
+  function hasTitle(name) { return titles.some(function (t) { return t === name || (t || "").indexOf(name + "（") === 0; }); }
+  if (!hasTitle("截圖") || !hasTitle("跳過片頭")) throw new Error("titles " + titles.join(","));
   await page.locator(".danmu-item").click({ button: "right" });
   await page.waitForSelector("#aniplus-menu");
   const menu = await page.locator("#aniplus-menu").innerText();
