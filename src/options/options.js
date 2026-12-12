@@ -163,11 +163,11 @@ async function render() {
 
   var media = el("section");
   media.appendChild(el("h2", "截圖與錄影"));
-  media.appendChild(el("p", "截圖只取影片本身的畫面，不含彈幕、播放器按鈕與文字，照影片原始比例輸出。截圖先存進暫存區。播放頁按 G 會在集數列表下方開關這一集的暫存區，在那裡挑要下載或刪除的；下面的按鈕開的是全部作品的暫存區。"));
+  media.appendChild(el("p", "截圖只取影片本身的畫面，不含彈幕、播放器按鈕與文字，照影片原始比例輸出。截圖先存進暫存區，在播放頁的集數列表下方查看。"));
   media.appendChild(number("screenshotWidth", "截圖最大寬度", 640, 1920));
   media.appendChild(number("screenshotHeight", "截圖最大高度", 360, 1080));
   media.appendChild(check("shotAutoDownload", "截圖時同時下載（預設關）"));
-  var shotsBtn = el("button", "開啟截圖暫存區");
+  var shotsBtn = el("button", "開啟全部作品的截圖暫存區");
   shotsBtn.addEventListener("click", function () {
     location.href = browser.runtime.getURL("src/shots/shots.html");
   });

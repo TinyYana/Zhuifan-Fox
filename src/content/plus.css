@@ -30,6 +30,22 @@
   opacity: 1;
 }
 
+/* 鍵盤操作時看得到目前在哪顆鈕；滑鼠點擊不出框。 */
+.video-js .vjs-control-bar button.aniplus-ctl:focus-visible,
+.BH_background .container-player .player .videoframe .video #video-container .video-js .vjs-control-bar button.aniplus-ctl:focus-visible {
+  opacity: 1;
+  outline: 2px solid #4ccce6;
+  outline-offset: -4px;
+  border-radius: 4px;
+}
+
+/* 暫存區面板開著時，按鈕底部多一條青色短線，不只靠透明度分辨開關。
+   不用 ::after，網站的提示框可能用到它。 */
+.video-js .vjs-control-bar button.aniplus-ctl[data-aniplus="shots"].is-on,
+.BH_background .container-player .player .videoframe .video #video-container .video-js .vjs-control-bar button.aniplus-ctl[data-aniplus="shots"].is-on {
+  box-shadow: inset 0 -2px 0 #4ccce6;
+}
+
 .video-js .vjs-control-bar button.aniplus-ctl:before,
 .BH_background .container-player .player .videoframe .video #video-container .video-js .vjs-control-bar button.aniplus-ctl:before {
   content: "";
@@ -152,7 +168,7 @@
   padding: 6px 10px;
 }
 
-.aniplus-toast { left: 12px; bottom: 8px; max-width: 320px; }
+.aniplus-toast { left: 12px; bottom: 8px; max-width: 320px; font-variant-numeric: tabular-nums; }
 .aniplus-reload-banner {
   position: fixed;
   z-index: 2147483001;
@@ -233,90 +249,244 @@ html.aniplus-custom-outline .video-js [class*="danmaku"] {
   -webkit-text-stroke: var(--aniplus-outline) rgba(0, 0, 0, 0.75);
 }
 
-/* 頁內截圖暫存區：放在集數列表下面。顏色用半透明灰加繼承文字色，網站的淺色、深色主題都看得清楚。 */
+/* 頁內截圖暫存區：放在集數列表下面。
+   色彩用 Radix Colors：slate 當灰階、cyan 當強調色（接近動畫瘋的青色）。
+   深色跟著網站自己的 html[data-theme="dark"] 換成 dark 色階。
+   字級只用三種：16 標題、14 操作與內文、12 時間標籤。 */
 #aniplus-stash {
+  --st-text: #1c2024;          /* slate12 */
+  --st-text-2: #60646c;        /* slate11 */
+  --st-fill: #f0f0f3;          /* slate3 */
+  --st-fill-hover: #e8e8ec;    /* slate4 */
+  --st-fill-active: #e0e1e6;   /* slate5 */
+  --st-line: #cdced6;          /* slate7 */
+  --st-accent-fill: #def7f9;   /* cyan3 */
+  --st-accent-hover: #caf1f6;  /* cyan4 */
+  --st-accent-text: #0d3c48;   /* cyan12 */
+  --st-ring: #0797b9;          /* cyan10，選取框，對白底 3.4:1 */
+  --st-edge: #cdced6;          /* slate7，按鈕邊 */
+  --st-edge-hover: #b9bbc6;    /* slate8 */
+  --st-danger: #ce2c31;        /* red11 */
+  --st-thumb: #111113;
+  --st-option-bg: #fff;
+
   box-sizing: border-box;
-  margin: 12px 0;
-  padding: 12px;
-  border: 1px solid rgba(128, 128, 128, 0.35);
-  border-radius: 8px;
-  background: rgba(128, 128, 128, 0.08);
-  color: inherit;
+  margin: 16px 0;
+  padding: 0;
+  color: var(--st-text);
   font-size: 14px;
   line-height: 1.5;
   clear: both;
 }
+html[data-theme="dark"] #aniplus-stash {
+  --st-text: #edeef0;          /* slate12 dark */
+  --st-text-2: #b0b4ba;        /* slate11 dark */
+  --st-fill: #212225;          /* slate3 dark */
+  --st-fill-hover: #272a2d;    /* slate4 dark */
+  --st-fill-active: #2e3135;   /* slate5 dark */
+  --st-line: #43484e;          /* slate7 dark */
+  --st-accent-fill: #082c36;   /* cyan3 dark */
+  --st-accent-hover: #003848;  /* cyan4 dark */
+  --st-accent-text: #b6ecf7;   /* cyan12 dark */
+  --st-ring: #00a2c7;          /* cyan9 */
+  --st-edge: #43484e;          /* slate7 dark */
+  --st-edge-hover: #5a6169;    /* slate8 dark */
+  --st-danger: #ff9592;        /* red11 dark */
+  --st-thumb: #000;
+  --st-option-bg: #18191b;
+}
+#aniplus-stash *,
+#aniplus-stash *::before,
+#aniplus-stash *::after { box-sizing: border-box; }
+/* 網站的全域 h3、label、li、button 樣式不要漏進來。 */
+#aniplus-stash h3,
+#aniplus-stash label,
+#aniplus-stash ul,
+#aniplus-stash li,
+#aniplus-stash p {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-transform: none;
+  letter-spacing: normal;
+  box-shadow: none;
+}
+
 #aniplus-stash .aniplus-stash-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 8px 16px;
 }
-#aniplus-stash .aniplus-stash-title { margin: 0; font-size: 15px; font-weight: 600; color: inherit; }
-#aniplus-stash .aniplus-stash-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+#aniplus-stash .aniplus-stash-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--st-text);
+}
+#aniplus-stash .aniplus-stash-count {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--st-text-2);
+  font-variant-numeric: tabular-nums;
+}
+#aniplus-stash .aniplus-stash-tools,
+#aniplus-stash .aniplus-stash-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+#aniplus-stash .aniplus-stash-tools { gap: 8px 16px; }
+#aniplus-stash .aniplus-stash-group { gap: 6px; }
+
 #aniplus-stash button,
 #aniplus-stash select {
-  min-height: 30px;
-  padding: 2px 10px;
-  border: 1px solid rgba(128, 128, 128, 0.45);
+  height: 32px;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
   border-radius: 6px;
-  background: rgba(128, 128, 128, 0.12);
-  color: inherit;
+  background: var(--st-fill);
+  color: var(--st-text);
   font: inherit;
+  font-size: 14px;
+  line-height: 32px;
+  letter-spacing: normal;
+  text-transform: none;
+  text-shadow: none;
+  min-width: 0;
+  white-space: nowrap;
   cursor: pointer;
+  /* 面板沒有自己的底色，按鈕靠邊框在網站任何底色上都看得出範圍。 */
+  box-shadow: inset 0 0 0 1px var(--st-edge);
 }
-#aniplus-stash select option { color: #111; background: #fff; }
-#aniplus-stash button:hover:not(:disabled) { background: rgba(128, 128, 128, 0.24); }
+#aniplus-stash button { -moz-appearance: none; appearance: none; }
+#aniplus-stash select { padding-right: 8px; }
+@media (min-resolution: 2dppx) {
+  #aniplus-stash button,
+  #aniplus-stash select { box-shadow: inset 0 0 0 0.5px var(--st-edge); }
+}
+#aniplus-stash select option { background: var(--st-option-bg); color: var(--st-text); }
+#aniplus-stash button:hover:not(:disabled),
+#aniplus-stash select:hover { background: var(--st-fill-hover); box-shadow: inset 0 0 0 1px var(--st-edge-hover); }
+#aniplus-stash button:active:not(:disabled) { background: var(--st-fill-active); }
+#aniplus-stash button.is-primary { background: var(--st-accent-fill); color: var(--st-accent-text); font-weight: 600; }
+#aniplus-stash button.is-primary:hover:not(:disabled) { background: var(--st-accent-hover); }
+#aniplus-stash button.is-danger { color: var(--st-danger); }
+/* 紅字在 slate4 上對比不足，懸停只加深邊框、不換底色。 */
+#aniplus-stash button.is-danger:hover:not(:disabled) { background: var(--st-fill); }
+#aniplus-stash button.is-quiet { background: transparent; color: var(--st-text-2); box-shadow: none; }
+#aniplus-stash button.is-quiet:hover:not(:disabled) { background: var(--st-fill); color: var(--st-text); box-shadow: none; }
 #aniplus-stash button:disabled { opacity: 0.45; cursor: default; }
 #aniplus-stash button:focus-visible,
 #aniplus-stash select:focus-visible,
-#aniplus-stash input:focus-visible { outline: 2px solid #00b4d8; outline-offset: 2px; }
-#aniplus-stash .aniplus-stash-status { min-height: 1.5em; margin: 6px 0; opacity: 0.8; }
-#aniplus-stash .aniplus-stash-status:empty { min-height: 0; margin: 0; }
+#aniplus-stash input:focus-visible {
+  /* 焦點用文字色，跟青色的選取框分得開。 */
+  outline: 2px solid var(--st-text);
+  outline-offset: 2px;
+}
+#aniplus-stash button:focus:not(:focus-visible) { outline: none; }
+
+#aniplus-stash .aniplus-stash-status {
+  margin: 8px 0 0;
+  color: var(--st-text-2);
+  font-variant-numeric: tabular-nums;
+}
+#aniplus-stash .aniplus-stash-status:empty { display: none; }
+
 #aniplus-stash .aniplus-stash-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 8px;
-  max-height: 420px;
-  margin-top: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 16px 12px;
+  max-height: 440px;
+  margin: 8px -6px 0;
+  padding: 6px;
+  list-style: none;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
-#aniplus-stash .aniplus-stash-empty { grid-column: 1 / -1; margin: 8px 0; opacity: 0.8; }
+#aniplus-stash .aniplus-stash-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 8px 0;
+  color: var(--st-text-2);
+}
 #aniplus-stash .aniplus-stash-card {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   margin: 0;
-  border: 2px solid transparent;
-  border-radius: 6px;
-  overflow: hidden;
-  background: rgba(0, 0, 0, 0.25);
+  padding: 0;
 }
-#aniplus-stash .aniplus-stash-card.is-selected { border-color: #00b4d8; }
-#aniplus-stash .aniplus-stash-card img {
+#aniplus-stash .aniplus-stash-seek {
   display: block;
   width: 100%;
+  height: auto;
+  padding: 0;
+  border-radius: 6px;
+  background: var(--st-thumb);
+  line-height: 0;
+  overflow: hidden;
+}
+#aniplus-stash .aniplus-stash-seek,
+#aniplus-stash .aniplus-stash-seek:hover:not(:disabled),
+#aniplus-stash .aniplus-stash-seek:active:not(:disabled) { background: var(--st-thumb); box-shadow: none; }
+#aniplus-stash .aniplus-stash-seek img {
+  display: block;
+  width: 100%;
+  height: auto;
   aspect-ratio: 16 / 9;
   object-fit: contain;
-  background: #000;
+}
+/* 選取不只靠顏色：勾選框打勾，外框加粗。 */
+#aniplus-stash .aniplus-stash-card.is-selected .aniplus-stash-seek,
+#aniplus-stash .aniplus-stash-card.is-selected .aniplus-stash-seek:hover:not(:disabled) {
+  box-shadow: 0 0 0 3px var(--st-ring);
+}
+#aniplus-stash .aniplus-stash-pick {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
   cursor: pointer;
 }
-#aniplus-stash .aniplus-stash-card input {
-  position: absolute;
-  top: 6px;
-  left: 6px;
+#aniplus-stash .aniplus-stash-pick input {
   width: 18px;
   height: 18px;
   margin: 0;
+  accent-color: var(--st-ring);
   cursor: pointer;
 }
-#aniplus-stash .aniplus-stash-card figcaption {
+#aniplus-stash .aniplus-stash-meta {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  padding: 2px 6px;
+  gap: 6px;
+  min-height: 24px;
   font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: inherit;
+  line-height: 1.4;
+  color: var(--st-text-2);
 }
-#aniplus-stash .aniplus-stash-card .aniplus-stash-one { min-height: 24px; padding: 0 8px; font-size: 12px; }
+#aniplus-stash .aniplus-stash-time { font-variant-numeric: tabular-nums; }
+#aniplus-stash .aniplus-stash-tag { color: var(--st-text); font-weight: 600; }
+#aniplus-stash .aniplus-stash-meta button.aniplus-stash-one {
+  height: 24px;
+  margin-left: auto;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 24px;
+}
+
+@media (max-width: 560px) {
+  #aniplus-stash .aniplus-stash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; }
+}
