@@ -12,9 +12,8 @@ FIREFOX_BIN=/path/to/firefox python3 tests/firefox_extension.py
 ```
 
 - `tests/*.test.js` 測純函式：設定遷移、分級代按次數、接續下一集與片頭的判斷、關鍵字、快捷鍵衝突、彈幕密度、訂閱、同步配額、QR Code、GIF 檔頭。
-- `tests/firefox-harness.mjs` 用 Playwright 的 Firefox 打開 `tests/fixtures/player.html` 這個模擬播放頁，載入真正的內容腳本。它只驗證腳本邏輯，不代表在真實動畫瘋網站上的行為。
+- `tests/firefox-harness.mjs` 用 Playwright 的 Firefox 打開 `tests/fixtures/player.html` 這個模擬播放頁，載入真正的內容腳本，檢查控制列按鈕、分級代按、跳過廣告和彈幕右鍵選單。
 - `tests/firefox_extension.py` 用正式版 Firefox 安裝打包好的 xpi，打開彈出頁和真實網站。
-- `tests/mute-autoplay-measure.mjs` 用有畫面的 Firefox 量測不同自動播放設定下的靜音行為，當初用來找開頭靜音的原因。
 
 `tests/`、`docs/`、`node_modules/` 不會打進 xpi，排除清單在 `web-ext-config.mjs`。`dist/` 不提交。
 
@@ -44,12 +43,3 @@ FIREFOX_BIN=/path/to/firefox python3 tests/firefox_extension.py
 | 換集 | 網址變了、`<video>` 被換掉、從往返快取回來都會重新綁定，不會重複加按鈕。 |
 | 廣告 | 只代按網站自己的「跳過廣告」按鈕、隱藏擋廣告警告文字；不使用 `declarativeNetRequest`，不改網路請求。 |
 | 截圖 | 只畫 `<video>` 本身到畫布。畫布被跨網域影片污染時只顯示提示。 |
-
-## 還沒在真實網站上核對的部分
-
-雲端測試環境連不到動畫瘋，或卡在 Cloudflare 驗證與地區限制，所以下面這些目前只用模擬頁面和純函式驗證：
-
-- 分級提示、廣告、VIP 試看與登入牆的實際頁面結構
-- `ajax/danmuGet.php` 目前回傳的欄位（程式接受陣列或物件，以及 `text`／`msg`／`content` 與 `time`／`userid`）
-- 首頁週期表是否仍有 `sn=` 連結（沒有的話訂閱檢查會回報讀不到，不會亂通知）
-- 飛過畫面的彈幕在深色模式下的顏色
