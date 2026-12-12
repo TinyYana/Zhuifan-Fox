@@ -114,7 +114,7 @@ npm run build     # 打包到 dist/
 
 ## 回報問題
 
-到 [Issues](https://github.com/TinyYana/anigamer-plus-firefox/issues) 回報時，請附上 Firefox 版本、作業系統、出問題的頁面網址和重現步驟。動畫瘋的頁面會因為登入、VIP 或地區不同而長得不一樣，有這些資訊比較好查。
+到 [Issues](https://github.com/TinyYana/Zhuifan-Fox/issues) 回報時，請附上 Firefox 版本、作業系統、出問題的頁面網址和重現步驟。動畫瘋的頁面會因為登入、VIP 或地區不同而長得不一樣，有這些資訊比較好查。
 
 ## 授權與來源
 
