@@ -47,6 +47,7 @@ async function removeMany(ids) {
     ids.forEach(function (id) { tx.objectStore("shots").delete(id); });
     tx.oncomplete = function () { resolve(); };
     tx.onerror = function () { reject(tx.error); };
+    tx.onabort = function () { reject(tx.error || new Error("aborted")); };
   });
 }
 
@@ -141,6 +142,8 @@ function render() {
   }
   var index = 0;
   var groups = groupsOf(list);
+  /* 檢視器的前後張要跟畫面上的順序一致，所以照分組後的順序重排。 */
+  state.order = groups.reduce(function (acc, group) { return acc.concat(group.items); }, []);
   groups.forEach(function (group) {
     var section = el("section", "group");
     var head = el("div", "group-head");

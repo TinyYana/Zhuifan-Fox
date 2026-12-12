@@ -22,6 +22,10 @@
   var resumeBusy = false;
   var gestureHandler = null;
   var gestureHinted = new WeakSet();
+  /* 使用者自己按過分級框（同意或不同意）的那一顆 #adult，之後一律不代按。 */
+  var gateChosenByUser = new WeakSet();
+  /* 手勢後等 60ms 再代按的期間，tickGuards 不要搶著點，免得同一顆被點兩次。 */
+  var gesturePending = false;
   var boundVideos = new WeakSet();
   var record = null;
   var countdownTimer = 0;
@@ -61,6 +65,10 @@
 
   function shutdown(showBanner) {
     destroyed = true;
+    /* 擴充功能更新後新的實例會重新綁定；舊的不能再攔快捷鍵或代按分級。 */
+    window.removeEventListener("keydown", onKeyDown, true);
+    window.removeEventListener("click", noteGateChoice, true);
+    disarmGesture();
     clearInterval(locationTimer);
     clearInterval(countdownTimer);
     if (record && record.stop) {
@@ -244,6 +252,7 @@
     /* 網站是在按鈕進 DOM 之後才寫 onclick。還沒寫上就點，兩次額度會先用完。 */
     var wired = age && typeof age.onclick === "function";
     var tries = wired ? (ageClicks.get(age) || 0) : 0;
+    if (wired && (gateChosenByUser.has(age) || gesturePending)) wired = false;
     var action = wired
       ? D.ageGateAction({ enabled: settings.ageGate, gateVisible: gateVisible(age), attempts: tries, audibleAllowed: audibleAllowed() })
       : "none";
@@ -363,6 +372,14 @@
     return rect.width > 0 && rect.height > 0;
   }
 
+  function noteGateChoice(event) {
+    if (!event.isTrusted) return;
+    var target = event.target;
+    if (!target || !target.closest || !target.closest("#adult, #not-adult, .choose-btn-agree, .choose-btn-disagree")) return;
+    var gate = findAge() || document.getElementById("adult");
+    if (gate) gateChosenByUser.add(gate);
+  }
+
   function disarmGesture() {
     if (!gestureHandler) return;
     window.removeEventListener("click", gestureHandler, true);
@@ -391,7 +408,9 @@
       disarmGesture();
       /* 使用者自己按了分級框上的按鈕（同意或不同意），就照他的選擇，不再代按。 */
       if (target && target.closest && target.closest("#adult, #not-adult, .choose-btn-agree, .choose-btn-disagree")) return;
+      gesturePending = true;
       setTimeout(function () {
+        gesturePending = false;
         if (!alive() || !settings.enabled || !settings.ageGate) return;
         var gate = findAge();
         if (!gate || !gateVisible(gate) || typeof gate.onclick !== "function") return;
@@ -1019,6 +1038,7 @@
   };
 
   function onKeyDown(event) {
+    if (!alive()) return;
     if (!settings.enabled || !isWatch() || event.repeat || event.isComposing) return;
     if (D.isTypingTarget(event.target)) return;
     var binding = D.bindingFromEvent(event);
@@ -1391,6 +1411,7 @@
   }
 
   window.addEventListener("keydown", onKeyDown, true);
+  window.addEventListener("click", noteGateChoice, true);
   document.addEventListener("contextmenu", onContextMenu, true);
   document.addEventListener("fullscreenchange", placeHost);
   window.addEventListener("popstate", scheduleRefresh);
