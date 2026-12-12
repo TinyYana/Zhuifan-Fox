@@ -27,7 +27,7 @@ async function render() {
   applyTheme(settings);
   var ani = await granted(HOSTS);
   var facebook = await granted(FB);
-  app.appendChild(el("h1", "動畫瘋·Plus"));
+  app.appendChild(el("h1", "追番狐"));
   app.appendChild(el("p", ani
     ? "已允許動畫瘋網站，播放頁會自動套用。"
     : "還沒允許 ani.gamer.com.tw。Firefox 的網站權限是選用的，不允許就只會在你按下工具列後暫時作用於目前分頁。"));
@@ -128,7 +128,7 @@ async function render() {
     var blob = new Blob([JSON.stringify(D.migrate(settings), null, 2)], { type: "application/json" });
     var link = el("a");
     link.href = URL.createObjectURL(blob);
-    link.download = "aniplus-settings.json";
+    link.download = "zhuifan-fox-settings.json";
     link.click();
   });
   app.appendChild(exportBtn);

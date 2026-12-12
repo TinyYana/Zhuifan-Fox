@@ -1,8 +1,8 @@
 {
-  "name": "anigamer-plus-firefox",
+  "name": "zhuifan-fox",
   "version": "1.0.0",
   "private": true,
-  "description": "巴哈姆特動畫瘋的非官方 Firefox 播放輔助擴充功能。",
+  "description": "追番狐：巴哈姆特動畫瘋的非官方 Firefox 播放輔助擴充功能。",
   "author": "TinyYana",
   "license": "MIT",
   "homepage": "https://github.com/TinyYana/anigamer-plus-firefox#readme",
@@ -15,7 +15,7 @@
   },
   "scripts": {
     "lint": "web-ext lint",
-    "build": "web-ext build --overwrite-dest --filename anigamer-plus-firefox-{version}.xpi",
+    "build": "web-ext build --overwrite-dest --filename zhuifan-fox-{version}.xpi",
     "test": "node --test tests/*.test.js"
   },
   "devDependencies": {

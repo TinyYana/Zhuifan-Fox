@@ -168,7 +168,7 @@ test("shot filenames sort by playback time and carry capture time", function () 
   var a = D.shotFilename({ title: "葬送的芙莉蓮 [7]", sn: "52628", time: 83.4567, created: created, kind: "shot" });
   assert.equal(a.folder, "葬送的芙莉蓮_[7]_52628");
   assert.equal(a.name, "葬送的芙莉蓮_[7]_P00-01-23.457_C20261212-133605-007.jpg");
-  assert.equal(a.path, "aniplus/" + a.folder + "/" + a.name);
+  assert.equal(a.path, "zhuifan-fox/" + a.folder + "/" + a.name);
   var cover = D.shotFilename({ title: "x", sn: "1", time: 3725, created: created, kind: "cover" }, "png");
   assert.equal(cover.name, "x_P01-02-05.000_C20261212-133605-007_cover.png");
   /* 晚截、但播放位置較前的那張，檔名排序要在前面。 */

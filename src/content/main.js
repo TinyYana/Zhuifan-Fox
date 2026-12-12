@@ -80,7 +80,7 @@
     if (showBanner && document.body) {
       var banner = document.createElement("div");
       banner.className = "aniplus-reload-banner";
-      banner.textContent = "動畫瘋·Plus 已重新載入，請重新整理頁面後繼續使用。";
+      banner.textContent = "追番狐已重新載入，請重新整理頁面後繼續使用。";
       document.body.appendChild(banner);
     }
   }
@@ -1683,7 +1683,7 @@
       navigator.mediaSession.metadata = new MediaMetadata({
         title: seriesKey(),
         artist: "巴哈姆特動畫瘋",
-        album: "動畫瘋·Plus"
+        album: "追番狐"
       });
     } catch (e) { /* 媒體工作階段不可用 */ }
   }

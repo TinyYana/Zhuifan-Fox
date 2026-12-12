@@ -13,10 +13,12 @@ FIREFOX_BIN=/path/to/firefox python3 tests/firefox_extension.py
 
 - `tests/*.test.js` 測純函式：設定遷移、分級代按次數、接續下一集與片頭的判斷、關鍵字、快捷鍵衝突、彈幕密度、訂閱、同步配額、QR Code、GIF 檔頭。
 - `tests/firefox-harness.mjs` 用 Playwright 的 Firefox 打開 `tests/fixtures/player.html` 這個模擬播放頁，載入真正的內容腳本。它只驗證腳本邏輯，不代表在真實動畫瘋網站上的行為。
-- `tests/firefox_extension.py` 用正式版 Firefox 安裝建置好的 xpi，打開彈出頁與真實網站。
+- `tests/firefox_extension.py` 用正式版 Firefox 安裝打包好的 xpi，打開彈出頁和真實網站。
 - `tests/mute-autoplay-measure.mjs` 用有畫面的 Firefox 量測不同自動播放設定下的靜音行為，當初用來找開頭靜音的原因。
 
 `tests/`、`docs/`、`node_modules/` 不會打進 xpi，排除清單在 `web-ext-config.mjs`。`dist/` 不提交。
+
+程式裡的 `aniplus` 前綴（CSS class、IndexedDB 名稱、選單與鬧鐘 ID、`AniPlus*` 全域物件）是改名成追番狐之前留下的內部名稱，使用者看不到，所以沒有跟著改。
 
 ## 結構
 
