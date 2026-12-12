@@ -148,7 +148,8 @@ function render() {
     var section = el("section", "group");
     var head = el("div", "group-head");
     head.appendChild(el("h2", null, group.title));
-    head.appendChild(el("p", "muted", group.items.length + " 張" + (group.sn ? "・sn " + group.sn : "")));
+    head.appendChild(el("p", "muted", group.items.length + " 張"));
+    if (group.sn) head.appendChild(el("p", "muted", "sn " + group.sn));
     if (groups.length > 1) {
       var dl = el("button", null, "下載這一組");
       dl.type = "button";
@@ -214,8 +215,11 @@ function openViewer(index) {
   viewerIndex = index;
   $("viewer-img").src = shot.dataUrl;
   $("viewer-img").alt = (shot.title || "截圖") + " " + D.formatTime(shot.time);
-  $("viewer-cap").textContent = (shot.title || "") + "・播放 " + D.formatTime(shot.time) + "・截於 " + takenText(shot.created) +
-    (shot.width ? "・" + shot.width + "×" + shot.height : "") + "\n" + D.shotFilename(shot, extOf(shot)).name;
+  $("viewer-cap").textContent = [
+    shot.title || "",
+    "播放 " + D.formatTime(shot.time) + "，截於 " + takenText(shot.created) + (shot.width ? "，" + shot.width + "×" + shot.height : ""),
+    D.shotFilename(shot, extOf(shot)).name
+  ].filter(Boolean).join("\n");
   $("viewer-prev").disabled = index <= 0;
   $("viewer-next").disabled = index >= state.order.length - 1;
   var dialog = $("viewer");
