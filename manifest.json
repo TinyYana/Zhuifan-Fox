@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "巴哈姆特動畫瘋的播放輔助：接續下一集、片頭與時間跳躍、彈幕、截圖錄影、子母畫面與本季訂閱通知。非官方，與巴哈姆特無關。",
   "author": "TinyYana",
-  "homepage_url": "https://github.com/TinyYana/anigamer-plus-firefox",
+  "homepage_url": "https://github.com/TinyYana/Zhuifan-Fox",
   "browser_specific_settings": {
     "gecko": {
       "id": "zhuifan-fox@tinyyana.github.io",

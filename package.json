@@ -5,13 +5,13 @@
   "description": "追番狐：巴哈姆特動畫瘋的非官方 Firefox 播放輔助擴充功能。",
   "author": "TinyYana",
   "license": "MIT",
-  "homepage": "https://github.com/TinyYana/anigamer-plus-firefox#readme",
+  "homepage": "https://github.com/TinyYana/Zhuifan-Fox#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/TinyYana/anigamer-plus-firefox.git"
+    "url": "git+https://github.com/TinyYana/Zhuifan-Fox.git"
   },
   "bugs": {
-    "url": "https://github.com/TinyYana/anigamer-plus-firefox/issues"
+    "url": "https://github.com/TinyYana/Zhuifan-Fox/issues"
   },
   "scripts": {
     "lint": "web-ext lint",
