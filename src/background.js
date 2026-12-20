@@ -355,7 +355,8 @@ async function downloadFile(filename, dataUrl) {
   }
 }
 
-browser.runtime.onConnect.addListener(function () { /* 讓內容腳本偵測擴充功能被重新載入 */ });
+/* 內容腳本用 port 偵測真正的擴充功能重新載入；事件頁卸載造成的斷線由內容腳本重連。 */
+browser.runtime.onConnect.addListener(function () {});
 
 browser.runtime.onInstalled.addListener(function () { refreshChromeState(); });
 browser.runtime.onStartup.addListener(function () { refreshChromeState(); });

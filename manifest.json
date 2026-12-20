@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "追番狐：動畫瘋播放輔助",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "巴哈姆特動畫瘋的播放輔助：接續下一集、片頭與時間跳躍、彈幕、截圖錄影、子母畫面與本季訂閱通知。非官方，與巴哈姆特無關。",
   "author": "TinyYana",
   "homepage_url": "https://github.com/TinyYana/Zhuifan-Fox",

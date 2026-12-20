@@ -8,7 +8,7 @@ from selenium import webdriver
 from selenium.webdriver.firefox.options import Options
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-XPI = ROOT / "dist" / "zhuifan-fox-1.0.0.xpi"
+XPI = ROOT / "dist" / "zhuifan-fox-1.0.1.xpi"
 FIREFOX = os.environ.get("FIREFOX_BIN", "/tmp/ff-setup/firefox/firefox")
 
 options = Options()
