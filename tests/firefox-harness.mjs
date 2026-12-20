@@ -36,13 +36,26 @@ await page.addInitScript(function () {
       remove: function (keys) { keys.forEach(function (key) { delete memory[name][key]; }); return Promise.resolve(); }
     };
   }
+  /* 模擬 Firefox MV3 事件頁卸載：port 斷了但 runtime.id 還在。 */
+  globalThis.__aniplusPorts = [];
   globalThis.browser = {
     runtime: {
       id: "test",
       getURL: function (p) { return p; },
       openOptionsPage: function () {},
       sendMessage: function () { return Promise.resolve({ ok: true, shots: [], text: "[]" }); },
-      connect: function () { return { onDisconnect: { addListener: function () {} } }; },
+      connect: function () {
+        var listeners = [];
+        var port = {
+          name: "aniplus",
+          onDisconnect: { addListener: function (fn) { listeners.push(fn); } },
+          disconnect: function () {
+            listeners.slice().forEach(function (fn) { fn(); });
+          }
+        };
+        globalThis.__aniplusPorts.push(port);
+        return port;
+      },
       onMessage: { addListener: function () {} }
     },
     storage: {
@@ -89,6 +102,41 @@ try {
   });
   await page.waitForURL(/sn=2/, { timeout: 5000 });
   report.notes.push("age-gate click, skip button, control-bar buttons, danmaku menu, auto-next");
+
+  /* 事件頁卸載：port 斷開但擴充功能仍有效 → 不應出現重新載入橫幅，功能繼續。 */
+  const afterIdle = await page.evaluate(function () {
+    var before = globalThis.__aniplusPorts.length;
+    var last = globalThis.__aniplusPorts[before - 1];
+    if (!last) throw new Error("no lifetime port");
+    last.disconnect();
+    return {
+      before: before,
+      after: globalThis.__aniplusPorts.length,
+      banner: Boolean(document.querySelector(".aniplus-reload-banner")),
+      controls: document.querySelectorAll(".aniplus-ctl").length,
+      runtimeId: browser.runtime.id
+    };
+  });
+  if (afterIdle.banner) throw new Error("false reload banner after event-page disconnect");
+  if (afterIdle.after <= afterIdle.before) throw new Error("lifetime port did not reconnect");
+  if (afterIdle.controls < 4) throw new Error("controls gone after reconnect " + afterIdle.controls);
+  report.notes.push("event-page port disconnect reconnects without reload banner");
+
+  /* 真正失效：runtime.id 沒了 → 應顯示橫幅並停用。 */
+  const afterInvalidate = await page.evaluate(function () {
+    browser.runtime.id = undefined;
+    var last = globalThis.__aniplusPorts[globalThis.__aniplusPorts.length - 1];
+    last.disconnect();
+    return {
+      banner: (document.querySelector(".aniplus-reload-banner") || {}).textContent || "",
+      controls: document.querySelectorAll(".aniplus-ctl").length
+    };
+  });
+  if (afterInvalidate.banner.indexOf("重新載入") < 0) {
+    throw new Error("missing reload banner after invalidation: " + afterInvalidate.banner);
+  }
+  report.notes.push("real extension invalidation still shows reload banner");
+
   await page.goto("http://127.0.0.1:" + port + "/src/popup/popup.html", { waitUntil: "load" });
   await page.waitForSelector("h1");
   const popup = await page.locator("body").innerText();

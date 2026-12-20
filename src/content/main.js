@@ -1694,6 +1694,28 @@
     toast(dataUrl ? "圖片已在擴充頁複製。若留言框是 Facebook，請在框裡貼上。" : "請在留言框貼上圖片");
   }
 
+  /* Firefox MV3 事件頁閒置後會卸載，連線中的 runtime port 也會斷開。
+     舊寫法把任何 disconnect 都當成「擴充功能重新載入」並 shutdown，
+     一般使用時就會反覆跳出「請重新整理頁面」。
+     只有 browser.runtime 真的失效時才是重新載入／停用；事件頁卸載則重連。 */
+  function watchLifetime() {
+    if (destroyed) return;
+    var port;
+    try {
+      port = browser.runtime.connect({ name: "aniplus" });
+    } catch (e) {
+      shutdown(true);
+      return;
+    }
+    port.onDisconnect.addListener(function () {
+      if (!alive()) {
+        shutdown(true);
+        return;
+      }
+      watchLifetime();
+    });
+  }
+
   try {
     browser.runtime.onMessage.addListener(function (message) {
       if (!message || destroyed) return;
@@ -1710,8 +1732,7 @@
         toast("已加入訂閱：" + title);
       }
     });
-    var port = browser.runtime.connect({ name: "aniplus" });
-    port.onDisconnect.addListener(function () { shutdown(true); });
+    watchLifetime();
   } catch (e) {
     shutdown(true);
     return;
